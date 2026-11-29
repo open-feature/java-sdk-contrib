@@ -228,6 +228,9 @@ class FlagdContainerConnectivityTest {
         values.put("quoteEquals", "x=1\"");
         values.put("lines", "a=b\nc");
         values.put("commaEquals", "a=b,c=d");
+        values.put("leadingSpace", " a");
+        values.put("innerBrackets", "[a]b");
+        values.put("carriageReturn", "a\rb");
 
         StringBuilder flags = new StringBuilder("{\"flags\":{");
         values.forEach((key, value) -> flags.append(String.format(
@@ -265,6 +268,15 @@ class FlagdContainerConnectivityTest {
         assertThatThrownBy(() -> flagd.withContextValue("\"say", "hi")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> flagd.withContextFromHeader("X-Tier", "tier\""))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("say", "hi ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("say", "a=b\u00a0"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("say", "hi]")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("[say", "hi")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("say", "a=b\r\nc"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextFromHeader("X-Tier", "tier "))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(flagd.getContextValues()).isEmpty();
         assertThat(flagd.getContextFromHeaders()).isEmpty();
     }
@@ -301,7 +313,12 @@ class FlagdContainerConnectivityTest {
     }
 
     private static String jsonString(String value) {
-        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + '"';
+        return '"'
+                + value.replace("\\", "\\\\")
+                        .replace("\"", "\\\"")
+                        .replace("\n", "\\n")
+                        .replace("\r", "\\r")
+                + '"';
     }
 
     private static HttpRequest post(String url, String body) {

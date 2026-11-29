@@ -157,9 +157,8 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
      * @param key the context key
      * @param value the context value
      * @return this container
-     * @throws IllegalArgumentException if flagd cannot receive the pair intact: the key contains
-     *     {@code =}, or the value contains no {@code =} and the key starts or the value ends with
-     *     {@code "}
+     * @throws IllegalArgumentException if flagd cannot receive the pair intact, see {@link
+     *     #withContextFromHeader(String, String)}
      */
     public FlagdContainer withContextValue(String key, String value) {
         checkMapEntry(key, value);
@@ -174,9 +173,10 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
      * @param header the request header name
      * @param contextKey the context key its value is stored under
      * @return this container
-     * @throws IllegalArgumentException if flagd cannot receive the pair intact: the header contains
-     *     {@code =}, or the context key contains no {@code =} and the header starts or the context
-     *     key ends with {@code "}
+     * @throws IllegalArgumentException if flagd cannot receive the pair intact: the first argument
+     *     contains {@code =} or starts with {@code [}, the second ends with whitespace or {@code ]},
+     *     either contains a CRLF, or the second contains no {@code =} and the first starts or the
+     *     second ends with {@code "}
      */
     public FlagdContainer withContextFromHeader(String header, String contextKey) {
         checkMapEntry(header, contextKey);
@@ -409,6 +409,9 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
         return value.indexOf('=') < 0 ? entry : csvField(entry);
     }
 
+    // flagd re-reads its map flags from their serialized form, [k1=v1,k2=v2], which drops whitespace
+    // and brackets at either end, and Go's CSV reader turns CRLF into LF; entries are serialized in
+    // random order, so any key may come first and any value last
     private static void checkMapEntry(String key, String value) {
         if (key.indexOf('=') >= 0) {
             throw new IllegalArgumentException("flagd splits a context entry at its first '=': " + key);
@@ -417,5 +420,22 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
             throw new IllegalArgumentException(
                     "flagd trims a leading or trailing '\"' from a context entry: " + key + "=" + value);
         }
+        if (key.startsWith("[") || value.endsWith("]") || endsWithWhitespace(value)) {
+            throw new IllegalArgumentException(
+                    "flagd trims a leading '[' or a trailing ']' or whitespace from a context entry: " + key + "="
+                            + value);
+        }
+        if (key.contains("\r\n") || value.contains("\r\n")) {
+            throw new IllegalArgumentException("flagd turns CRLF into LF in a context entry: " + key + "=" + value);
+        }
+    }
+
+    // matches Go's unicode.IsSpace, which flagd trims with
+    private static boolean endsWithWhitespace(String value) {
+        if (value.isEmpty()) {
+            return false;
+        }
+        char last = value.charAt(value.length() - 1);
+        return Character.isWhitespace(last) || Character.isSpaceChar(last) || last == '\u0085';
     }
 }

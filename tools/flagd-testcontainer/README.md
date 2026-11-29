@@ -178,8 +178,10 @@ new FlagdContainer()
 Values are encoded so that flagd receives them unchanged, including commas, quotes and line breaks.
 flagd cannot take some entries, so these are rejected with an `IllegalArgumentException`:
 
-- a key or header that contains `=`
+- a key or header that contains `=` or starts with `[`
+- a value that ends with whitespace or `]`
 - a value with no `=` in it whose key starts with `"`, or which itself ends with `"`
+- an entry containing a CRLF line break
 
 ### Other flagd options
 
