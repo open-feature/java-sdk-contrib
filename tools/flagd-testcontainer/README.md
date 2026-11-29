@@ -175,6 +175,12 @@ new FlagdContainer()
         .withContextFromHeader("X-Tier", "tier");  // --context-from-header, request header to context key
 ```
 
+Values are encoded so that flagd receives them unchanged, including commas, quotes and line breaks.
+flagd cannot take some entries, so these are rejected with an `IllegalArgumentException`:
+
+- a key or header that contains `=`
+- a value with no `=` in it whose key starts with `"`, or which itself ends with `"`
+
 ### Other flagd options
 
 `withFlagdArgs(String...)` appends raw arguments to `flagd start`, for options without a dedicated method:

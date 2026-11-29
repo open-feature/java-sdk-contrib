@@ -1,6 +1,7 @@
 package dev.openfeature.contrib.tools.flagd.testcontainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.InputStream;
 import java.net.URI;
@@ -13,6 +14,8 @@ import java.nio.file.Paths;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 import org.junit.jupiter.api.Test;
@@ -189,10 +192,13 @@ class FlagdContainerConnectivityTest {
     }
 
     @Test
-    void quotesArgumentsContainingCommasOrQuotes() {
+    void encodesArgumentsTheWayFlagdParsesThem() {
         FlagdContainer flagd = new FlagdContainer()
                 .withFlagSource("https://example.com/flags.json?groups=a,b")
-                .withContextValue("say", "\"hi\"");
+                .withContextValue("say", "a\"b")
+                .withContextValue("list", "a,b")
+                .withContextValue("expr", "x=\"1\"")
+                .withContextValue("lines", "a=b\nc");
 
         flagd.configure();
 
@@ -202,8 +208,65 @@ class FlagdContainerConnectivityTest {
                         "--uri",
                         "\"https://example.com/flags.json?groups=a,b\"",
                         "--context-value",
-                        "\"say=\"\"hi\"\"\"");
+                        "say=a\"b",
+                        "--context-value",
+                        "list=a,b",
+                        "--context-value",
+                        "\"expr=x=\"\"1\"\"\"",
+                        "--context-value",
+                        "\"lines=a=b\nc\"");
         assertThat(flagd.getFlagSources()).containsExactly("https://example.com/flags.json?groups=a,b");
+    }
+
+    @Test
+    void passesContextValuesToFlagdIntact() throws Exception {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("quote", "a\"b");
+        values.put("comma", "a,b");
+        values.put("leading", "\"a");
+        values.put("equals", "x=\"1\"");
+        values.put("quoteEquals", "x=1\"");
+        values.put("lines", "a=b\nc");
+        values.put("commaEquals", "a=b,c=d");
+
+        StringBuilder flags = new StringBuilder("{\"flags\":{");
+        values.forEach((key, value) -> flags.append(String.format(
+                "\"%s\":{\"state\":\"ENABLED\",\"variants\":{\"on\":true,\"off\":false},"
+                        + "\"defaultVariant\":\"off\",\"targeting\":{\"if\":[{\"==\":[{\"var\":\"%s\"},%s]},\"on\",\"off\"]}},",
+                key, key, jsonString(value))));
+        flags.setLength(flags.length() - 1);
+        flags.append("}}");
+
+        FlagdContainer flagd = new FlagdContainer().withFlags(flags.toString());
+        values.forEach(flagd::withContextValue);
+        try (flagd) {
+            flagd.start();
+
+            for (String key : values.keySet()) {
+                HttpResponse<String> response = HttpClient.newHttpClient()
+                        .send(
+                                post(
+                                        flagd.getConnection().getEvaluationEndpoint() + RESOLVE_BOOLEAN,
+                                        "{\"flagKey\":\"" + key + "\"}"),
+                                HttpResponse.BodyHandlers.ofString());
+                assertThat(response.body().replace(" ", ""))
+                        .as("context value %s", key)
+                        .contains("\"value\":true");
+            }
+        }
+    }
+
+    @Test
+    void rejectsContextEntriesFlagdCannotReceive() {
+        FlagdContainer flagd = new FlagdContainer();
+
+        assertThatThrownBy(() -> flagd.withContextValue("a=b", "c")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("say", "\"hi\"")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("\"say", "hi")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextFromHeader("X-Tier", "tier\""))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(flagd.getContextValues()).isEmpty();
+        assertThat(flagd.getContextFromHeaders()).isEmpty();
     }
 
     @Test
@@ -235,6 +298,10 @@ class FlagdContainerConnectivityTest {
                 .containsEntry("FLAGD_TLS", "false")
                 .doesNotContainKeys("FLAGD_SERVER_CERT_PATH", "FLAGD_SOURCE_SELECTOR");
         assertThat(connection.getEvaluationEndpoint()).isEqualTo("http://localhost:1");
+    }
+
+    private static String jsonString(String value) {
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + '"';
     }
 
     private static HttpRequest post(String url, String body) {

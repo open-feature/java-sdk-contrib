@@ -157,8 +157,12 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
      * @param key the context key
      * @param value the context value
      * @return this container
+     * @throws IllegalArgumentException if flagd cannot receive the pair intact: the key contains
+     *     {@code =}, or the value contains no {@code =} and the key starts or the value ends with
+     *     {@code "}
      */
     public FlagdContainer withContextValue(String key, String value) {
+        checkMapEntry(key, value);
         contextValues.put(key, value);
         return this;
     }
@@ -170,8 +174,12 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
      * @param header the request header name
      * @param contextKey the context key its value is stored under
      * @return this container
+     * @throws IllegalArgumentException if flagd cannot receive the pair intact: the header contains
+     *     {@code =}, or the context key contains no {@code =} and the header starts or the context
+     *     key ends with {@code "}
      */
     public FlagdContainer withContextFromHeader(String header, String contextKey) {
+        checkMapEntry(header, contextKey);
         contextFromHeaders.put(header, contextKey);
         return this;
     }
@@ -362,10 +370,9 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
         if (isTlsEnabled()) {
             Collections.addAll(command, "--server-cert-path", TLS_CERT_PATH, "--server-key-path", TLS_KEY_PATH);
         }
-        contextValues.forEach(
-                (key, value) -> Collections.addAll(command, "--context-value", csvField(key + "=" + value)));
+        contextValues.forEach((key, value) -> Collections.addAll(command, "--context-value", mapEntry(key, value)));
         contextFromHeaders.forEach(
-                (header, key) -> Collections.addAll(command, "--context-from-header", csvField(header + "=" + key)));
+                (header, key) -> Collections.addAll(command, "--context-from-header", mapEntry(header, key)));
         command.addAll(extraArgs);
         setCommand(command.toArray(new String[0]));
     }
@@ -386,12 +393,29 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
         return FLAGS_DIR + "flags-" + index + ".json";
     }
 
-    // flagd parses list and map flags as CSV, so a value containing a comma or quote is quoted to
-    // stay a single entry; other values are passed through unchanged
+    // flagd parses --uri as CSV, so a value containing a comma, quote or line break is quoted to stay
+    // a single entry; other values are passed through unchanged
     private static String csvField(String value) {
-        if (value.indexOf(',') < 0 && value.indexOf('"') < 0) {
+        if (value.chars().noneMatch(c -> c == ',' || c == '"' || c == '\n' || c == '\r')) {
             return value;
         }
         return '"' + value.replace("\"", "\"\"") + '"';
+    }
+
+    // flagd's map flags take an entry with exactly one '=' as is, apart from trimming quotes at either
+    // end, and parse an entry with more than one '=' as CSV
+    private static String mapEntry(String key, String value) {
+        String entry = key + "=" + value;
+        return value.indexOf('=') < 0 ? entry : csvField(entry);
+    }
+
+    private static void checkMapEntry(String key, String value) {
+        if (key.indexOf('=') >= 0) {
+            throw new IllegalArgumentException("flagd splits a context entry at its first '=': " + key);
+        }
+        if (value.indexOf('=') < 0 && (key.startsWith("\"") || value.endsWith("\""))) {
+            throw new IllegalArgumentException(
+                    "flagd trims a leading or trailing '\"' from a context entry: " + key + "=" + value);
+        }
     }
 }

@@ -3,6 +3,7 @@ package dev.openfeature.contrib.tools.flagd.testcontainer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.net.URI;
@@ -11,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Map;
@@ -59,6 +61,7 @@ class FlagdContainerTest {
     @Test
     void servesFlagsFromOwnerOnlyHostFile(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("flags.json"), String.format(STRING_FLAG, "parting"));
+        assumeTrue(Files.getFileAttributeView(file, PosixFileAttributeView.class) != null);
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
         try (FlagdContainer flagd = new FlagdContainer().withFlagsFromFile(file)) {
             flagd.start();
