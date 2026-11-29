@@ -11,6 +11,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy;
+import org.testcontainers.images.builder.Transferable;
 
 class FlagdContainerTest {
 
@@ -51,6 +53,29 @@ class FlagdContainerTest {
             flagd.start();
 
             assertThat(evaluate(flagd, "string-flag")).contains("\"value\":\"bye\"");
+        }
+    }
+
+    @Test
+    void servesFlagsFromOwnerOnlyHostFile(@TempDir Path dir) throws Exception {
+        Path file = Files.writeString(dir.resolve("flags.json"), String.format(STRING_FLAG, "parting"));
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        try (FlagdContainer flagd = new FlagdContainer().withFlagsFromFile(file)) {
+            flagd.start();
+
+            assertThat(evaluate(flagd, "string-flag")).contains("\"value\":\"bye\"");
+        }
+        assertThat(Files.getPosixFilePermissions(file)).isEqualTo(PosixFilePermissions.fromString("rw-------"));
+    }
+
+    @Test
+    void servesFlagSourceWithCommaInUri() throws Exception {
+        try (FlagdContainer flagd = new FlagdContainer()
+                .withCopyToContainer(Transferable.of(String.format(STRING_FLAG, "greeting")), "/etc/flagd/a,b.json")
+                .withFlagSource("file:/etc/flagd/a,b.json")) {
+            flagd.start();
+
+            assertThat(evaluate(flagd, "string-flag")).contains("\"value\":\"hi\"");
         }
     }
 
@@ -106,12 +131,18 @@ class FlagdContainerTest {
             assertThat(connection.getOfrepPort()).isEqualTo(flagd.getOfrepPort());
             assertThat(connection.toEnv(FlagdResolver.RPC))
                     .isEqualTo(Map.of(
-                            "FLAGD_RESOLVER", "rpc",
-                            "FLAGD_HOST", flagd.getHost(),
-                            "FLAGD_PORT", String.valueOf(flagd.getEvaluationPort())));
+                            "FLAGD_RESOLVER",
+                            "rpc",
+                            "FLAGD_HOST",
+                            flagd.getHost(),
+                            "FLAGD_PORT",
+                            String.valueOf(flagd.getEvaluationPort()),
+                            "FLAGD_TLS",
+                            "false"));
             assertThat(connection.toEnv(FlagdResolver.IN_PROCESS))
                     .containsEntry("FLAGD_RESOLVER", "in-process")
-                    .containsEntry("FLAGD_PORT", String.valueOf(flagd.getSyncPort()));
+                    .containsEntry("FLAGD_PORT", String.valueOf(flagd.getSyncPort()))
+                    .containsEntry("FLAGD_SYNC_PORT", String.valueOf(flagd.getSyncPort()));
         }
     }
 

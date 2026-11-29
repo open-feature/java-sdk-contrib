@@ -53,8 +53,9 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
     private static final String FLAGS_DIR = "/etc/flagd/";
     private static final String TLS_CERT_PATH = FLAGS_DIR + "tls/server-cert.pem";
     private static final String TLS_KEY_PATH = FLAGS_DIR + "tls/server-key.pem";
-    // rw-r--r--: flagd runs as a non-root user and must be able to read the key
-    private static final int TLS_FILE_MODE = 0b110_100_100;
+    // rw-r--r--: flagd runs as a non-root user and must be able to read every file copied in,
+    // whatever the host file's own mode
+    private static final int READABLE_FILE_MODE = 0b110_100_100;
 
     private final List<String> sources = new ArrayList<>();
     private final Map<String, String> contextValues = new LinkedHashMap<>();
@@ -106,7 +107,7 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
      * @return this container
      */
     public FlagdContainer withFlagsFromClasspath(String resourcePath) {
-        return withFlagFile(MountableFile.forClasspathResource(resourcePath));
+        return withFlagFile(MountableFile.forClasspathResource(resourcePath, READABLE_FILE_MODE));
     }
 
     /**
@@ -116,7 +117,7 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
      * @return this container
      */
     public FlagdContainer withFlagsFromFile(Path path) {
-        return withFlagFile(MountableFile.forHostPath(path));
+        return withFlagFile(MountableFile.forHostPath(path, READABLE_FILE_MODE));
     }
 
     /**
@@ -145,13 +146,13 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
      */
     public FlagdContainer withTls(Path certPath, Path keyPath) {
         this.tlsCertPath = certPath.toAbsolutePath();
-        withCopyFileToContainer(MountableFile.forHostPath(certPath, TLS_FILE_MODE), TLS_CERT_PATH);
-        return withCopyFileToContainer(MountableFile.forHostPath(keyPath, TLS_FILE_MODE), TLS_KEY_PATH);
+        withCopyFileToContainer(MountableFile.forHostPath(certPath, READABLE_FILE_MODE), TLS_CERT_PATH);
+        return withCopyFileToContainer(MountableFile.forHostPath(keyPath, READABLE_FILE_MODE), TLS_KEY_PATH);
     }
 
     /**
      * Adds a static value to the evaluation context of every evaluation, passed to flagd as {@code
-     * --context-value}. Values must not contain commas.
+     * --context-value}.
      *
      * @param key the context key
      * @param value the context value
@@ -356,14 +357,15 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
         command.add("start");
         for (String source : sources) {
             command.add("--uri");
-            command.add(source);
+            command.add(csvField(source));
         }
         if (isTlsEnabled()) {
             Collections.addAll(command, "--server-cert-path", TLS_CERT_PATH, "--server-key-path", TLS_KEY_PATH);
         }
-        contextValues.forEach((key, value) -> Collections.addAll(command, "--context-value", key + "=" + value));
+        contextValues.forEach(
+                (key, value) -> Collections.addAll(command, "--context-value", csvField(key + "=" + value)));
         contextFromHeaders.forEach(
-                (header, key) -> Collections.addAll(command, "--context-from-header", header + "=" + key));
+                (header, key) -> Collections.addAll(command, "--context-from-header", csvField(header + "=" + key)));
         command.addAll(extraArgs);
         setCommand(command.toArray(new String[0]));
     }
@@ -382,5 +384,14 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
 
     private static String flagFilePath(int index) {
         return FLAGS_DIR + "flags-" + index + ".json";
+    }
+
+    // flagd parses list and map flags as CSV, so a value containing a comma or quote is quoted to
+    // stay a single entry; other values are passed through unchanged
+    private static String csvField(String value) {
+        if (value.indexOf(',') < 0 && value.indexOf('"') < 0) {
+            return value;
+        }
+        return '"' + value.replace("\"", "\"\"") + '"';
     }
 }

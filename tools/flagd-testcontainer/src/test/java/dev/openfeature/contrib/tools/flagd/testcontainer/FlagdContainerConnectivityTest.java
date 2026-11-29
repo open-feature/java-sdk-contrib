@@ -101,6 +101,7 @@ class FlagdContainerConnectivityTest {
         try (FlagdContainer flagd = new FlagdContainer()
                 .withFlagsFromClasspath("targeted-flags.json")
                 .withContextValue("env", "test")
+                .withContextValue("list", "a,b")
                 .withContextFromHeader("X-Tier", "tier")) {
             flagd.start();
             HttpClient http = HttpClient.newHttpClient();
@@ -109,6 +110,10 @@ class FlagdContainerConnectivityTest {
             HttpResponse<String> env =
                     http.send(post(base, "{\"flagKey\":\"env-flag\"}"), HttpResponse.BodyHandlers.ofString());
             assertThat(env.body().replace(" ", "")).contains("\"value\":true");
+
+            HttpResponse<String> list =
+                    http.send(post(base, "{\"flagKey\":\"list-flag\"}"), HttpResponse.BodyHandlers.ofString());
+            assertThat(list.body().replace(" ", "")).contains("\"value\":true");
 
             HttpResponse<String> tier = http.send(
                     HttpRequest.newBuilder(URI.create(base))
@@ -184,11 +189,51 @@ class FlagdContainerConnectivityTest {
     }
 
     @Test
-    void omitsTlsFromEnvWhenDisabled() {
+    void quotesArgumentsContainingCommasOrQuotes() {
+        FlagdContainer flagd = new FlagdContainer()
+                .withFlagSource("https://example.com/flags.json?groups=a,b")
+                .withContextValue("say", "\"hi\"");
+
+        flagd.configure();
+
+        assertThat(flagd.getCommandParts())
+                .containsExactly(
+                        "start",
+                        "--uri",
+                        "\"https://example.com/flags.json?groups=a,b\"",
+                        "--context-value",
+                        "\"say=\"\"hi\"\"\"");
+        assertThat(flagd.getFlagSources()).containsExactly("https://example.com/flags.json?groups=a,b");
+    }
+
+    @Test
+    void bracketsIpv6HostsInEndpoints() {
+        FlagdConnection ipv6 = new FlagdConnection("::1", 1, 2, 3, 4, true, null, null);
+        FlagdConnection bracketed = new FlagdConnection("[::1]", 1, 2, 3, 4, false, null, null);
+
+        assertThat(ipv6.getEvaluationEndpoint()).isEqualTo("https://[::1]:1");
+        assertThat(ipv6.getOfrepEndpoint()).isEqualTo("http://[::1]:4");
+        assertThat(bracketed.getOfrepEndpoint()).isEqualTo("http://[::1]:4");
+        assertThat(ipv6.getHost()).isEqualTo("::1");
+    }
+
+    @Test
+    void setsSyncPortOnlyForInProcess() {
+        FlagdConnection connection = new FlagdConnection("localhost", 1, 2, 3, 4, false, null, null);
+
+        assertThat(connection.toEnv(FlagdResolver.IN_PROCESS))
+                .containsEntry("FLAGD_PORT", "3")
+                .containsEntry("FLAGD_SYNC_PORT", "3");
+        assertThat(connection.toEnv(FlagdResolver.RPC)).doesNotContainKey("FLAGD_SYNC_PORT");
+    }
+
+    @Test
+    void exportsDisabledTlsExplicitly() {
         FlagdConnection connection = new FlagdConnection("localhost", 1, 2, 3, 4, false, null, null);
 
         assertThat(connection.toEnv(FlagdResolver.RPC))
-                .doesNotContainKeys("FLAGD_TLS", "FLAGD_SERVER_CERT_PATH", "FLAGD_SOURCE_SELECTOR");
+                .containsEntry("FLAGD_TLS", "false")
+                .doesNotContainKeys("FLAGD_SERVER_CERT_PATH", "FLAGD_SOURCE_SELECTOR");
         assertThat(connection.getEvaluationEndpoint()).isEqualTo("http://localhost:1");
     }
 

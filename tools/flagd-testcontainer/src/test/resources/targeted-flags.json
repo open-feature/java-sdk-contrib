@@ -9,7 +9,18 @@
       },
       "defaultVariant": "off",
       "targeting": {
-        "if": [{ "==": [{ "var": "env" }, "test"] }, "on", "off"]
+        "if": [
+          {
+            "==": [
+              {
+                "var": "env"
+              },
+              "test"
+            ]
+          },
+          "on",
+          "off"
+        ]
       }
     },
     "tier-flag": {
@@ -20,7 +31,40 @@
       },
       "defaultVariant": "off",
       "targeting": {
-        "if": [{ "==": [{ "var": "tier" }, "gold"] }, "on", "off"]
+        "if": [
+          {
+            "==": [
+              {
+                "var": "tier"
+              },
+              "gold"
+            ]
+          },
+          "on",
+          "off"
+        ]
+      }
+    },
+    "list-flag": {
+      "state": "ENABLED",
+      "variants": {
+        "on": true,
+        "off": false
+      },
+      "defaultVariant": "off",
+      "targeting": {
+        "if": [
+          {
+            "==": [
+              {
+                "var": "list"
+              },
+              "a,b"
+            ]
+          },
+          "on",
+          "off"
+        ]
       }
     }
   }

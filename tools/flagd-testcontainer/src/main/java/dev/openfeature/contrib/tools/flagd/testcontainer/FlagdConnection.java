@@ -20,6 +20,9 @@ public final class FlagdConnection {
     /** Environment variable the flagd provider reads its port from. */
     public static final String PORT_ENV_VAR = "FLAGD_PORT";
 
+    /** Environment variable an in-process flagd provider prefers over {@code FLAGD_PORT}. */
+    public static final String SYNC_PORT_ENV_VAR = "FLAGD_SYNC_PORT";
+
     /** Environment variable the flagd provider reads whether to use TLS from. */
     public static final String TLS_ENV_VAR = "FLAGD_TLS";
 
@@ -173,7 +176,7 @@ public final class FlagdConnection {
      * @return the evaluation base URL
      */
     public String getEvaluationEndpoint() {
-        return (tls ? "https://" : "http://") + host + ":" + evaluationPort;
+        return (tls ? "https://" : "http://") + authority(evaluationPort);
     }
 
     /**
@@ -182,7 +185,7 @@ public final class FlagdConnection {
      * @return the OFREP base URL
      */
     public String getOfrepEndpoint() {
-        return "http://" + host + ":" + ofrepPort;
+        return "http://" + authority(ofrepPort);
     }
 
     /**
@@ -190,25 +193,34 @@ public final class FlagdConnection {
      * example to pass to an application container with {@code withEnv(...)}.
      *
      * @param resolver the resolver the provider should use
-     * @return {@code FLAGD_RESOLVER}, {@code FLAGD_HOST} and {@code FLAGD_PORT}, plus {@code
-     *     FLAGD_TLS} and, if known, {@code FLAGD_SERVER_CERT_PATH} when TLS is enabled, and {@code
-     *     FLAGD_SOURCE_SELECTOR} when a selector is set
+     * @return {@code FLAGD_RESOLVER}, {@code FLAGD_HOST}, {@code FLAGD_PORT} and {@code FLAGD_TLS};
+     *     {@code FLAGD_SYNC_PORT} for {@link FlagdResolver#IN_PROCESS}; {@code
+     *     FLAGD_SERVER_CERT_PATH} when TLS is enabled and the path is known; {@code
+     *     FLAGD_SOURCE_SELECTOR} when a selector is set. {@code FLAGD_TLS} is set even when false,
+     *     so it overrides a value already in the application's environment.
      */
     public Map<String, String> toEnv(FlagdResolver resolver) {
         Map<String, String> env = new LinkedHashMap<>();
         env.put(RESOLVER_ENV_VAR, resolver.getValue());
         env.put(HOST_ENV_VAR, host);
         env.put(PORT_ENV_VAR, String.valueOf(getPort(resolver)));
-        if (tls) {
-            env.put(TLS_ENV_VAR, "true");
-            if (serverCertPath != null) {
-                env.put(SERVER_CERT_PATH_ENV_VAR, serverCertPath);
-            }
+        if (resolver == FlagdResolver.IN_PROCESS) {
+            env.put(SYNC_PORT_ENV_VAR, String.valueOf(syncPort));
+        }
+        env.put(TLS_ENV_VAR, String.valueOf(tls));
+        if (tls && serverCertPath != null) {
+            env.put(SERVER_CERT_PATH_ENV_VAR, serverCertPath);
         }
         if (sourceSelector != null) {
             env.put(SOURCE_SELECTOR_ENV_VAR, sourceSelector);
         }
         return Collections.unmodifiableMap(env);
+    }
+
+    // an IPv6 literal must be bracketed to be a valid URL authority
+    private String authority(int port) {
+        boolean ipv6 = host.indexOf(':') >= 0 && !host.startsWith("[");
+        return (ipv6 ? "[" + host + "]" : host) + ":" + port;
     }
 
     @Override

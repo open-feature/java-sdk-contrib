@@ -78,7 +78,13 @@ The container is ready once flagd's `/readyz` endpoint answers on the management
 | `getConnection()` | the test host (the test JVM, a process it launches) | `getHost()` and mapped ports |
 | `getNetworkConnection()` | another container on the same Docker network | the last network alias and container ports |
 
-`toEnv(FlagdResolver)` returns the environment variables the flagd provider reads: `FLAGD_RESOLVER`, `FLAGD_HOST` and `FLAGD_PORT` (the evaluation port for `RPC`, the sync port for `IN_PROCESS`), plus `FLAGD_TLS` and `FLAGD_SERVER_CERT_PATH` when TLS is enabled.
+`toEnv(FlagdResolver)` returns the environment variables the flagd provider reads:
+
+- `FLAGD_RESOLVER`, `FLAGD_HOST` and `FLAGD_PORT`: the evaluation port for `RPC`, the sync port for `IN_PROCESS`
+- `FLAGD_SYNC_PORT` for `IN_PROCESS`, which the provider prefers over `FLAGD_PORT`
+- `FLAGD_TLS`, set to `true` or `false` so that it overrides any value already in the application's environment
+- `FLAGD_SERVER_CERT_PATH` when TLS is enabled and the path is known
+- `FLAGD_SOURCE_SELECTOR` when a selector is set
 
 ```java
 Network network = Network.newNetwork();
