@@ -30,7 +30,9 @@ import org.apache.commons.io.FileUtils;
  * {@code @fractional-v2}, as in the other two suites.
  */
 @TckIncludeTags("@file")
-@TckExcludeTags({"@ext-connection", "@metadata-provider", "@fractional-v2"})
+// @ext-config builds options and asserts on them, with no provider; ConfigCucumberTest
+// runs that feature directly.
+@TckExcludeTags({"@ext-connection", "@metadata-provider", "@fractional-v2", "@ext-config"})
 public class FileTest extends AbstractResolverTest {
 
     /**
