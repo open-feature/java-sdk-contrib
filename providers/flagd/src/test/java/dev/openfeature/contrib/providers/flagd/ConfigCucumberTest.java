@@ -18,7 +18,7 @@ import org.junit.platform.suite.api.Suite;
 @Order(value = Integer.MAX_VALUE)
 @Suite
 @IncludeEngines("cucumber")
-@SelectFile("test-harness/gherkin/config.feature")
+@SelectFile("test-harness/tck-extensions/config.feature")
 @ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "summary")
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "dev.openfeature.contrib.providers.flagd.config")
 // The TCK ships its own Cucumber ObjectFactory, so two are on the test classpath and Cucumber

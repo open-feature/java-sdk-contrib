@@ -6,7 +6,9 @@ import dev.openfeature.contrib.tools.tck.TckIncludeTags;
 
 /** Runs the OpenFeature Provider TCK against the flagd provider in RPC mode. */
 @TckIncludeTags("@rpc")
-@TckExcludeTags("@fractional-v2")
+// @ext-config builds options and asserts on them, with no provider; ConfigCucumberTest
+// runs that feature directly.
+@TckExcludeTags({"@fractional-v2", "@ext-config"})
 public class RpcTest extends AbstractResolverTest {
 
     /**
