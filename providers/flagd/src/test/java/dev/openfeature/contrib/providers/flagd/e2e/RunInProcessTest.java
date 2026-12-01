@@ -29,7 +29,19 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @ConfigurationParameter(key = OBJECT_FACTORY_PROPERTY_NAME, value = "io.cucumber.picocontainer.PicoFactory")
 @IncludeTags("in-process")
 // large-integers reads 2^53-1 via 32-bit getInteger; Long scenarios: open-feature/flagd-testbed#379
-@ExcludeTags({"unixsocket", "fractional-v1", "fractional-v2", "deprecated", "large-integers"})
+// v3.12.0 adds scenarios these suites cannot serve: @resolve needs a targeting operator
+// flagd does not implement, and the other two need event-payload steps nothing binds yet.
+// flagd-testbed's agents.md says to exclude all three until then.
+@ExcludeTags({
+    "unixsocket",
+    "fractional-v1",
+    "fractional-v2",
+    "deprecated",
+    "large-integers",
+    "resolve",
+    "metadata-change",
+    "change-event-excludes-unchanged"
+})
 @Testcontainers
 public class RunInProcessTest {
 
