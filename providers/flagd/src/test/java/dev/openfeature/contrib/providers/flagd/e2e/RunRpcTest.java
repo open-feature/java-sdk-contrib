@@ -29,8 +29,18 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @ConfigurationParameter(key = OBJECT_FACTORY_PROPERTY_NAME, value = "io.cucumber.picocontainer.PicoFactory")
 @IncludeTags({"rpc"})
 // large-integers reads 2^53-1 via 32-bit getInteger; Long scenarios: open-feature/flagd-testbed#379
-// flagd in the test harness image does not support resolve yet
-@ExcludeTags({"unixsocket", "fractional-v1", "fractional-v2", "deprecated", "large-integers", "resolve"})
+@ExcludeTags({
+    "unixsocket",
+    "fractional-v1",
+    "fractional-v2",
+    "deprecated",
+    "large-integers",
+    // flagd v0.19.0 in the v3.12.0 harness image does not support resolve yet
+    "resolve",
+    // event-payload steps for these are not bound yet
+    "metadata-change",
+    "change-event-excludes-unchanged"
+})
 @Testcontainers
 public class RunRpcTest {
 
