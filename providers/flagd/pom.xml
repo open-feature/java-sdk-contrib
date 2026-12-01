@@ -272,9 +272,9 @@
         </profile>
         <profile>
             <!--
-                Initialises the test-harness submodule: ConfigCucumberTest reads its config.feature
-                and the Provider TCK suites under tck/ its compose file. The flagd-testbed
-                scenarios themselves run as TCK extensions, through the root pom's `tck` profile.
+                Initialises the test-harness submodule: the Provider TCK suites under tck/ read
+                its compose file, and its tck-extensions/ features are the flagd extension
+                scenarios, put on the classpath by the testResource below.
             -->
             <id>e2e</id>
             <build>
