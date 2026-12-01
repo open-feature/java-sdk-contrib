@@ -28,6 +28,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "dev.openfeature.contrib.providers.flagd.e2e.steps")
 @ConfigurationParameter(key = OBJECT_FACTORY_PROPERTY_NAME, value = "io.cucumber.picocontainer.PicoFactory")
 @IncludeTags("file")
+// v3.12.0 adds scenarios these suites cannot serve: @resolve needs a targeting operator
+// flagd does not implement, and the other two need event-payload steps nothing binds yet.
+// flagd-testbed's agents.md says to exclude all three until then.
 @ExcludeTags({
     "unixsocket",
     "targetURI",
@@ -39,7 +42,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
     "fractional-v2",
     "deprecated",
     // reads 2^53-1 via 32-bit getInteger; Long scenarios: open-feature/flagd-testbed#379
-    "large-integers"
+    "large-integers",
+    "resolve",
+    "metadata-change",
+    "change-event-excludes-unchanged"
 })
 @Testcontainers
 public class RunFileTest {
