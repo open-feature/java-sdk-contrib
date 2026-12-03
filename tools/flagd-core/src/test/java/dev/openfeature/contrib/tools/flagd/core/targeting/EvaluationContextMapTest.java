@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import dev.openfeature.sdk.ImmutableContext;
 import dev.openfeature.sdk.ImmutableStructure;
@@ -67,5 +70,49 @@ class EvaluationContextMapTest {
         assertEquals(true, copied.get("enabled"));
         assertNull(copied.get(Operator.TARGET_KEY));
         assertTrue(copied.containsKey(Operator.FLAGD_PROPS_KEY));
+    }
+
+    @Test
+    void containsKeyMatchesObjectMapForRawNullValue() {
+        Map<String, Value> attributes = new HashMap<>();
+        attributes.put("unset", null);
+        ImmutableContext context = new ImmutableContext(attributes);
+        EvaluationContextMap view = new EvaluationContextMap(context, "flag", 123L);
+
+        assertEquals(context.asObjectMap().containsKey("unset"), view.containsKey("unset"));
+        assertNull(view.get("unset"));
+        assertFalse(view.containsKey("missing"));
+    }
+
+    @Test
+    void listsConvertElementsOnRead() {
+        List<Value> inner = List.of(new Value("a"), new Value(new ImmutableStructure(Map.of("id", new Value(1)))));
+        Value items = new Value(List.of(new Value(7), new Value(inner)));
+        EvaluationContextMap view =
+                new EvaluationContextMap(new ImmutableContext(Map.of("items", items)), "flag", 123L);
+
+        List<?> list = (List<?>) view.get("items");
+
+        assertEquals(2, list.size());
+        assertEquals(7, list.get(0));
+        assertEquals("a", ((List<?>) list.get(1)).get(0));
+        assertEquals(1, ((Map<?, ?>) ((List<?>) list.get(1)).get(1)).get("id"));
+        assertEquals(new ImmutableContext(Map.of("items", items)).asObjectMap().get("items"), list);
+    }
+
+    @Test
+    void readsEachContextKeyOneTime() {
+        ImmutableContext context = spy(new ImmutableContext(Map.of(
+                "env", new Value(new ImmutableStructure(Map.of("a", new Value(1), "b", new Value(2)))),
+                "other", new Value("x"))));
+        EvaluationContextMap view = new EvaluationContextMap(context, "flag", 123L);
+
+        for (String key : List.of("env", "other", "env", "other", "env")) {
+            assertTrue(view.containsKey(key));
+            view.get(key);
+        }
+
+        verify(context, times(1)).getValue("env");
+        verify(context, times(1)).getValue("other");
     }
 }

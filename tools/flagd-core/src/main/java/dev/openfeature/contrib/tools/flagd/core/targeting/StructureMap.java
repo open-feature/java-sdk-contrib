@@ -1,8 +1,8 @@
 package dev.openfeature.contrib.tools.flagd.core.targeting;
 
 import dev.openfeature.sdk.Value;
+import java.util.AbstractList;
 import java.util.AbstractMap;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,13 +51,19 @@ class StructureMap extends AbstractMap<String, Object> {
             return new StructureMap(value.asStructure().asUnmodifiableMap());
         }
         if (value.isList()) {
-            // JSON Logic copies each list it reads, so a lazy list view gives no gain.
+            // An indexed read converts only the element that it reads.
             List<Value> list = value.asList();
-            List<Object> converted = new ArrayList<>(list.size());
-            for (Value item : list) {
-                converted.add(convertValue(item));
-            }
-            return Collections.unmodifiableList(converted);
+            return new AbstractList<Object>() {
+                @Override
+                public Object get(int index) {
+                    return convertValue(list.get(index));
+                }
+
+                @Override
+                public int size() {
+                    return list.size();
+                }
+            };
         }
         return value.asObject();
     }

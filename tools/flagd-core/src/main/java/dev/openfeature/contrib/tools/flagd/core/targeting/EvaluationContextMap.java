@@ -4,6 +4,7 @@ import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.Value;
 import java.util.AbstractMap;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -23,10 +24,13 @@ final class EvaluationContextMap extends AbstractMap<String, Object> {
     private final String flagKey;
     private final long timestamp;
     private Map<String, Object> flagdProperties;
-    // JSON Logic calls containsKey and then get for the same key. Keep the last read, so that the
-    // context clones the value one time.
+    private Set<String> contextKeys;
+    // The context clones a value on each getValue call. JSON Logic calls containsKey and then get for
+    // the same key, so keep the last read. Keep earlier reads in a map, which the view creates only
+    // when a rule reads a second key.
     private String lastKey;
     private Value lastValue;
+    private Map<String, Value> earlierReads;
 
     EvaluationContextMap(EvaluationContext context, String flagKey, long timestamp) {
         this.context = context;
@@ -38,7 +42,8 @@ final class EvaluationContextMap extends AbstractMap<String, Object> {
     public boolean containsKey(Object key) {
         return Operator.TARGET_KEY.equals(key)
                 || Operator.FLAGD_PROPS_KEY.equals(key)
-                || (key instanceof String && read((String) key) != null);
+                || (key instanceof String
+                        && (read((String) key) != null || contextKeys().contains(key)));
     }
 
     @Override
@@ -77,11 +82,27 @@ final class EvaluationContextMap extends AbstractMap<String, Object> {
     }
 
     private Value read(String key) {
-        if (!key.equals(lastKey)) {
-            lastValue = context.getValue(key);
-            lastKey = key;
+        if (key.equals(lastKey)) {
+            return lastValue;
         }
+        if (lastKey != null) {
+            if (earlierReads == null) {
+                earlierReads = new HashMap<>();
+            }
+            earlierReads.put(lastKey, lastValue);
+        }
+        lastValue =
+                earlierReads != null && earlierReads.containsKey(key) ? earlierReads.get(key) : context.getValue(key);
+        lastKey = key;
         return lastValue;
+    }
+
+    // A key can map to a raw null value. keySet() copies the keys, so read it only for null values.
+    private Set<String> contextKeys() {
+        if (contextKeys == null) {
+            contextKeys = context.keySet();
+        }
+        return contextKeys;
     }
 
     private Map<String, Object> flagdProperties() {
