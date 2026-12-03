@@ -144,7 +144,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 36500 \
 
 - `-nodes` leaves the key unencrypted, which flagd requires.
 - `DNS:flagd` must match the alias given to `withNetworkAliases`; add one entry per alias.
-- Requires OpenSSL 1.1.1 or later for `-addext`. Run `openssl x509 -in server-cert.pem -noout -ext subjectAltName` to check the names.
+- Requires OpenSSL 1.1.1 or later for `-addext`. Run `openssl x509 -in src/test/resources/tls/server-cert.pem -noout -ext subjectAltName` to check the names.
 - The long validity keeps committed test fixtures from expiring. Use this key for tests only.
 
 Then point flagd and the provider at the files:
