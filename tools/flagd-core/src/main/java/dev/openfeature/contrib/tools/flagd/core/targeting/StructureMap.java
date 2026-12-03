@@ -1,0 +1,64 @@
+package dev.openfeature.contrib.tools.flagd.core.targeting;
+
+import dev.openfeature.sdk.Value;
+import java.util.AbstractMap;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * A read-only view of OpenFeature values that converts a value only when JSON Logic reads it.
+ */
+class StructureMap extends AbstractMap<String, Object> {
+
+    private final Map<String, Value> values;
+
+    StructureMap(Map<String, Value> values) {
+        this.values = values;
+    }
+
+    @Override
+    public boolean containsKey(Object key) {
+        return values.containsKey(key);
+    }
+
+    @Override
+    public Object get(Object key) {
+        return convertValue(values.get(key));
+    }
+
+    @Override
+    public int size() {
+        return values.size();
+    }
+
+    @Override
+    public Set<Entry<String, Object>> entrySet() {
+        Map<String, Object> converted = new LinkedHashMap<>();
+        values.forEach((key, value) -> converted.put(key, convertValue(value)));
+        return Collections.unmodifiableMap(converted).entrySet();
+    }
+
+    static Object convertValue(Value value) {
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (value.isStructure()) {
+            // asUnmodifiableMap() does not clone, unlike Structure.getValue().
+            return new StructureMap(value.asStructure().asUnmodifiableMap());
+        }
+        if (value.isList()) {
+            // JSON Logic copies each list it reads, so a lazy list view gives no gain.
+            List<Value> list = value.asList();
+            List<Object> converted = new ArrayList<>(list.size());
+            for (Value item : list) {
+                converted.add(convertValue(item));
+            }
+            return Collections.unmodifiableList(converted);
+        }
+        return value.asObject();
+    }
+}
