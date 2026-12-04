@@ -116,6 +116,14 @@ public class GoFeatureFlagProviderOptions {
     private Integer wasmEvaluatorPoolSize;
 
     /**
+     * (optional) For in process evaluation, set to true if a flag the evaluation engine fails to evaluate
+     * (PARSE_ERROR or GENERAL) should not be evaluated again by the relay proxy. The engine's error is then
+     * returned to the caller as is, so the caller receives its default value with that error code, and a flag
+     * evaluation never makes a network call. default: false
+     */
+    private boolean disableRemoteFallback;
+
+    /**
      * Get the type of evaluation to use.
      *
      * @return the configured evaluation type, IN_PROCESS if none was set
