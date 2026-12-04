@@ -120,7 +120,8 @@ new FlagdContainer()
 ```
 
 flagd serves the evaluation and sync services over TLS; the management and OFREP services stay on plain HTTP.
-The certificate must be valid for the name clients use: `localhost` from the test host, the network alias from other containers.
+The certificate must be valid for the name clients use: `getHost()` from the test host, the network alias from other containers.
+`getHost()` is usually `localhost`, but with a remote Docker host, as in some CI environments, it is that host's name or IP address.
 
 From the test host, `getConnection()` sets `FLAGD_SERVER_CERT_PATH` to the certificate you passed in.
 From another container, only you know where that container has the certificate, so add it:
@@ -135,6 +136,7 @@ A self-signed certificate is enough for tests. The client trusts the certificate
 List every name clients connect with as a subject alternative name. Hostname verification checks these, not the common name.
 
 ```bash
+mkdir -p src/test/resources/tls
 openssl req -x509 -newkey rsa:2048 -nodes -days 36500 \
   -keyout src/test/resources/tls/server-key.pem \
   -out src/test/resources/tls/server-cert.pem \
@@ -144,6 +146,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 36500 \
 
 - `-nodes` leaves the key unencrypted, which flagd requires.
 - `DNS:flagd` must match the alias given to `withNetworkAliases`; add one entry per alias.
+- If `getHost()` is not `localhost` in your environment, add its value too, as `DNS:` for a name or `IP:` for an address.
 - Requires OpenSSL 1.1.1 or later for `-addext`. Run `openssl x509 -in src/test/resources/tls/server-cert.pem -noout -ext subjectAltName` to check the names.
 - The long validity keeps committed test fixtures from expiring. Use this key for tests only.
 
