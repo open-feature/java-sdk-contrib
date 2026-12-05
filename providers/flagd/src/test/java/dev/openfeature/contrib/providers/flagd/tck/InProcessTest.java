@@ -8,7 +8,8 @@ import dev.openfeature.contrib.tools.tck.TckIncludeTags;
 @TckIncludeTags("@in-process")
 // @ext-config builds options and asserts on them, with no provider; ConfigCucumberTest
 // runs that feature directly.
-@TckExcludeTags({"@fractional-v2", "@ext-config"})
+// @resolve needs the resolve operator, which #1979 adds.
+@TckExcludeTags({"@fractional-v2", "@ext-config", "@resolve"})
 public class InProcessTest extends AbstractResolverTest {
 
     /**

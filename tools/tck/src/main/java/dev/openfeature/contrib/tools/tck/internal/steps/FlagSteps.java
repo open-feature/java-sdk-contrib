@@ -227,6 +227,14 @@ public class FlagSteps extends AbstractSteps {
         assertThat(event.details().getFlagsChanged()).contains(state.flag.key());
     }
 
+    /** Asserts the flag under test is absent from the payload of the most recently matched event. */
+    @Then("the flag should not be part of the event payload")
+    public void theFlagShouldNotBePartOfTheEventPayload() {
+        ProviderEventRecord event = state.lastEvent.orElseThrow(
+                () -> new AssertionError("No event has been matched yet; await an event before asserting its payload"));
+        assertThat(event.details().getFlagsChanged()).doesNotContain(state.flag.key());
+    }
+
     /**
      * Asserts typed flag-metadata entries on the last evaluation; an entry the table does not list
      * is not checked.
