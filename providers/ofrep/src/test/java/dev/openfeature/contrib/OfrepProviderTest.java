@@ -294,6 +294,43 @@ public class OfrepProviderTest {
     }
 
     @Test
+    void testCodeDefaultResponse() {
+        // A response without value or variant (OFREP's codeDefaultFlag), as
+        // flagd gives for a disabled flag.
+        mockWebServer.enqueue(new MockResponse()
+                .setBody("{\"key\":\"" + FLAG_KEY + "\",\"reason\":\"DISABLED\",\"metadata\":{}}")
+                .setResponseCode(200));
+
+        ProviderEvaluation<Boolean> evaluation =
+                ofrepProvider.getBooleanEvaluation(FLAG_KEY, DEFAULT_BOOLEAN_VALUE, new ImmutableContext());
+
+        assertEquals(DEFAULT_BOOLEAN_VALUE, evaluation.getValue());
+        assertEquals("DISABLED", evaluation.getReason());
+        assertNull(evaluation.getVariant());
+        assertNull(evaluation.getErrorCode());
+        assertNull(evaluation.getErrorMessage());
+    }
+
+    @Test
+    void testCodeDefaultResponseWithVariant() {
+        // A response with a variant but no value still uses the code default,
+        // and keeps the response's reason and variant.
+        mockWebServer.enqueue(new MockResponse()
+                .setBody(
+                        "{\"key\":\"" + FLAG_KEY + "\",\"reason\":\"STATIC\",\"variant\":\"fallback\",\"metadata\":{}}")
+                .setResponseCode(200));
+
+        ProviderEvaluation<String> evaluation =
+                ofrepProvider.getStringEvaluation(FLAG_KEY, "code-default", new ImmutableContext());
+
+        assertEquals("code-default", evaluation.getValue());
+        assertEquals("STATIC", evaluation.getReason());
+        assertEquals("fallback", evaluation.getVariant());
+        assertNull(evaluation.getErrorCode());
+        assertNull(evaluation.getErrorMessage());
+    }
+
+    @Test
     void testFlagNotFoundResponse() throws JsonProcessingException {
         OfrepResponse flagNotFoundResponse = new OfrepResponse();
         flagNotFoundResponse.setKey(FLAG_KEY);
