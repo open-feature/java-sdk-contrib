@@ -614,6 +614,59 @@ class InProcessEvaluatorTest {
     }
 
     @SneakyThrows
+    @DisplayName(
+            "with the remote fallback disabled, a PARSE_ERROR should reach the caller without asking the relay proxy")
+    @Test
+    void withTheRemoteFallbackDisabledAParseErrorShouldNotBeSentToTheRelayProxy() {
+        val evaluator = evaluatorWithoutRemoteFallback(this.server);
+        evaluator.initialize(new ImmutableContext());
+
+        val warnings = warningsWhile(() -> assertThrows(
+                ParseError.class,
+                () -> evaluator.getStringEvaluation("string_key", "caller-default", contextTooDeepForTheEngine())));
+        evaluator.shutdown();
+
+        assertEquals(List.of(), goffApiMock.getEvaluatedFlagKeys(), "the relay proxy was asked anyway");
+        assertEquals(List.of(), warnings, "a fallback was announced that did not happen");
+    }
+
+    @SneakyThrows
+    @DisplayName(
+            "with the remote fallback disabled, a GENERAL engine error should reach the caller without asking the relay proxy")
+    @Test
+    void withTheRemoteFallbackDisabledAGeneralErrorShouldNotBeSentToTheRelayProxy() {
+        try (val s = new MockWebServer()) {
+            val mock = new GoffApiMock(GoffApiMock.MockMode.MISCONFIGURED_FLAGS);
+            s.setDispatcher(mock.dispatcher);
+            val evaluator = evaluatorWithoutRemoteFallback(s);
+            evaluator.initialize(new ImmutableContext());
+
+            val error = assertThrows(
+                    GeneralError.class,
+                    () -> evaluator.getBooleanEvaluation(
+                            "flag-with-a-broken-query", false, new ImmutableContext("user-key")));
+            evaluator.shutdown();
+
+            assertEquals("Trapped on unreachable instruction", error.getMessage());
+            assertEquals(List.of(), mock.getEvaluatedFlagKeys(), "the relay proxy was asked anyway");
+        }
+    }
+
+    @SneakyThrows
+    @DisplayName("with the remote fallback disabled, an evaluation the engine answers should be unaffected")
+    @Test
+    void withTheRemoteFallbackDisabledAnEvaluationTheEngineAnswersShouldBeUnaffected() {
+        val evaluator = evaluatorWithoutRemoteFallback(this.server);
+        evaluator.initialize(new ImmutableContext());
+
+        val evaluated = evaluator.getBooleanEvaluation("bool_targeting_match", false, new ImmutableContext("d45"));
+        evaluator.shutdown();
+
+        assertNull(evaluated.getErrorCode());
+        assertEquals(List.of(), goffApiMock.getEvaluatedFlagKeys());
+    }
+
+    @SneakyThrows
     @DisplayName("a boolean from the relay proxy should report TYPE_MISMATCH on a numeric resolver")
     @Test
     void aBooleanFromTheRelayProxyShouldReportTypeMismatchOnANumericResolver() {
@@ -1005,6 +1058,17 @@ class InProcessEvaluatorTest {
                 .flagChangePollingIntervalMs(POLLING_INTERVAL_MS)
                 .apiKey(apiKey)
                 .timeout((int) timeoutMs)
+                .build();
+        return new InProcessEvaluator(
+                GoFeatureFlagApi.builder().options(options).build(), options, (event, details) -> {});
+    }
+
+    @SneakyThrows
+    private InProcessEvaluator evaluatorWithoutRemoteFallback(MockWebServer srv) {
+        val options = GoFeatureFlagProviderOptions.builder()
+                .endpoint(srv.url("").toString())
+                .flagChangePollingIntervalMs(POLLING_INTERVAL_MS)
+                .disableRemoteFallback(true)
                 .build();
         return new InProcessEvaluator(
                 GoFeatureFlagApi.builder().options(options).build(), options, (event, details) -> {});
