@@ -57,8 +57,8 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
     /**
      * {@inheritDoc}
      *
-     * <p>The flagd-testbed's own stack, from the {@code test-harness} submodule the legacy e2e suites
-     * also run, so the image tag follows the submodule. It adds an envoy sidecar, which the
+     * <p>The flagd-testbed's own stack, from the {@code test-harness} submodule, so the image tag
+     * follows the submodule. It adds an envoy sidecar, which the
      * {@code @targetURI} and {@code @forbidden} extension scenarios connect through; no canonical
      * scenario reaches it.
      */

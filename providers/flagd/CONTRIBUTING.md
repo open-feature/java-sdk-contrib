@@ -6,7 +6,7 @@ Given below is the architecture of the provider implementation.
 
 ## Building
 
-`mvn compile` will pull the `schemas` and `sync` submodule, and build the gRPC resources.
+`mvn compile` will pull the `schemas` and `test-harness` submodules, and build the gRPC resources.
 Note that in some editors, you will need to disable some automatic compilation options to prevent your editor from cleaning them.
 In vscode for instance, the following settings are recommended:
 
