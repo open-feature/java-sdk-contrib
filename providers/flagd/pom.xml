@@ -207,6 +207,24 @@
                             </arguments>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>update-test-harness-submodule</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <!-- run: git submodule update \-\-init test-harness: the TCK suites read its
+                                 compose file and tck-extensions/, ConfigCucumberTest its config.feature -->
+                            <executable>git</executable>
+                            <arguments>
+                                <argument>submodule</argument>
+                                <argument>update</argument>
+                                <argument>--init</argument>
+                                <argument>test-harness</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
@@ -263,60 +281,6 @@
                                         <include>**/*CTest.java</include>
                                     </includes>
                                     <failIfNoTests>true</failIfNoTests>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-        <profile>
-            <!--
-                Initialises the test-harness submodule: the Provider TCK suites under tck/ read
-                its compose file, and its tck-extensions/ features are the flagd extension
-                scenarios, put on the classpath by the testResource below.
-            -->
-            <id>e2e</id>
-            <build>
-                <plugins>
-                    <!-- pull the gherkin tests as a git submodule  -->
-                    <plugin>
-                        <groupId>org.codehaus.mojo</groupId>
-                        <artifactId>exec-maven-plugin</artifactId>
-                        <version>3.7.0</version>
-                        <executions>
-                            <execution>
-                                <id>update-test-harness-submodule</id>
-                                <phase>validate</phase>
-                                <goals>
-                                    <goal>exec</goal>
-                                </goals>
-                                <configuration>
-                                    <!-- run: git submodule update \-\-init test-harness -->
-                                    <executable>git</executable>
-                                    <arguments>
-                                        <argument>submodule</argument>
-                                        <argument>update</argument>
-                                        <argument>--init</argument>
-                                        <argument>test-harness</argument>
-                                    </arguments>
-                                </configuration>
-                            </execution>
-                            <execution>
-                                <id>update-spec-submodule</id>
-                                <phase>validate</phase>
-                                <goals>
-                                    <goal>exec</goal>
-                                </goals>
-                                <configuration>
-                                    <!-- run: git submodule update \-\-init spec -->
-                                    <executable>git</executable>
-                                    <arguments>
-                                        <argument>submodule</argument>
-                                        <argument>update</argument>
-                                        <argument>--init</argument>
-                                        <argument>spec</argument>
-                                    </arguments>
                                 </configuration>
                             </execution>
                         </executions>
