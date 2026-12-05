@@ -1,8 +1,15 @@
 package dev.openfeature.contrib.providers.flagd.tck;
 
 import dev.openfeature.contrib.providers.flagd.Config;
+import dev.openfeature.contrib.tools.tck.TckExcludeTags;
+import dev.openfeature.contrib.tools.tck.TckIncludeTags;
 
 /** Runs the OpenFeature Provider TCK against the flagd provider in RPC mode. */
+@TckIncludeTags("@rpc")
+// @ext-config builds options and asserts on them, with no provider; ConfigCucumberTest
+// runs that feature directly.
+// @resolve needs the resolve operator, which #1979 adds.
+@TckExcludeTags({"@fractional-v2", "@ext-config", "@resolve"})
 public class RpcTest extends AbstractResolverTest {
 
     /**
@@ -18,7 +25,7 @@ public class RpcTest extends AbstractResolverTest {
     }
 
     @Override
-    protected Config.Resolver resolver() {
+    public Config.Resolver resolver() {
         return Config.Resolver.RPC;
     }
 

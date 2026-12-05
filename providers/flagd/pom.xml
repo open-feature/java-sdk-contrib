@@ -14,12 +14,6 @@
     <version>0.15.0</version> <!--x-release-please-version -->
 
     <properties>
-        <!--
-            Exclusion for the legacy e2e suites over the test-harness submodule; the `e2e` profile
-            below clears it. The Provider TCK adoption in tck needs nothing here: the root pom
-            excludes every provider's tck package and its `tck` profile selects them.
-        -->
-        <testExclusions>**/e2e/*.java</testExclusions>
         <io.grpc.version>1.85.1</io.grpc.version>
         <!-- caution - updating this will break compatibility with older protobuf-java versions -->
         <protobuf-java.min.version>3.25.6</protobuf-java.min.version>
@@ -176,6 +170,20 @@
             </extension>
         </extensions>
 
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <!-- flagd-testbed's TCK extensions, on the classpath where the TCK looks for them. -->
+            <testResource>
+                <directory>test-harness/tck-extensions</directory>
+                <targetPath>extensions</targetPath>
+                <includes>
+                    <include>*.feature</include>
+                </includes>
+            </testResource>
+        </testResources>
+
         <plugins>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
@@ -196,6 +204,24 @@
                                 <argument>update</argument>
                                 <argument>--init</argument>
                                 <argument>schemas</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>update-test-harness-submodule</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <!-- run: git submodule update \-\-init test-harness: the TCK suites read its
+                                 compose file and tck-extensions/, ConfigCucumberTest its config.feature -->
+                            <executable>git</executable>
+                            <arguments>
+                                <argument>submodule</argument>
+                                <argument>update</argument>
+                                <argument>--init</argument>
+                                <argument>test-harness</argument>
                             </arguments>
                         </configuration>
                     </execution>
@@ -255,64 +281,6 @@
                                         <include>**/*CTest.java</include>
                                     </includes>
                                     <failIfNoTests>true</failIfNoTests>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-        <profile>
-            <!-- this profile handles running the flagd e2e tests -->
-            <id>e2e</id>
-            <properties>
-                <!--
-                    Run the legacy flagd e2e suites (Run*Test, over the test-harness submodule).
-                    The Provider TCK suites stay out: the root pom excludes them outside its `tck`
-                    profile, which ci.yml's `tck` job runs on its own.
-                -->
-                <testExclusions/>
-            </properties>
-            <build>
-                <plugins>
-                    <!-- pull the gherkin tests as a git submodule  -->
-                    <plugin>
-                        <groupId>org.codehaus.mojo</groupId>
-                        <artifactId>exec-maven-plugin</artifactId>
-                        <version>3.7.0</version>
-                        <executions>
-                            <execution>
-                                <id>update-test-harness-submodule</id>
-                                <phase>validate</phase>
-                                <goals>
-                                    <goal>exec</goal>
-                                </goals>
-                                <configuration>
-                                    <!-- run: git submodule update \-\-init test-harness -->
-                                    <executable>git</executable>
-                                    <arguments>
-                                        <argument>submodule</argument>
-                                        <argument>update</argument>
-                                        <argument>--init</argument>
-                                        <argument>test-harness</argument>
-                                    </arguments>
-                                </configuration>
-                            </execution>
-                            <execution>
-                                <id>update-spec-submodule</id>
-                                <phase>validate</phase>
-                                <goals>
-                                    <goal>exec</goal>
-                                </goals>
-                                <configuration>
-                                    <!-- run: git submodule update \-\-init spec -->
-                                    <executable>git</executable>
-                                    <arguments>
-                                        <argument>submodule</argument>
-                                        <argument>update</argument>
-                                        <argument>--init</argument>
-                                        <argument>spec</argument>
-                                    </arguments>
                                 </configuration>
                             </execution>
                         </executions>
