@@ -10,7 +10,7 @@
     </parent>
     <groupId>dev.openfeature.contrib.tools</groupId>
     <artifactId>tck</artifactId>
-    <version>0.1.0</version> <!--x-release-please-version -->
+    <version>0.1.1</version> <!--x-release-please-version -->
 
     <properties>
         <module-name>${groupId}.tck</module-name>
@@ -22,7 +22,7 @@
         <awaitility.version>4.3.0</awaitility.version>
         <jackson-databind.version>2.22.3</jackson-databind.version>
         <slf4j.version>2.0.20</slf4j.version>
-        <testcontainers.version>2.0.4</testcontainers.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
         <opentest4j.version>1.3.0</opentest4j.version>
     </properties>
 
@@ -154,7 +154,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.6.3</version>
+                <version>3.7.0</version>
                 <executions>
                     <execution>
                         <id>update-spec-submodule</id>
