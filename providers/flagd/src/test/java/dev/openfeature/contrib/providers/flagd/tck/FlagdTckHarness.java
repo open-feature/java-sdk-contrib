@@ -2,6 +2,8 @@ package dev.openfeature.contrib.providers.flagd.tck;
 
 import dev.openfeature.contrib.providers.flagd.FlagdOptions;
 import dev.openfeature.contrib.tools.tck.BackendEndpoint;
+import java.util.Collections;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -39,6 +41,18 @@ public interface FlagdTckHarness {
 
     /** Discards every recorded customization. */
     void resetCustomizations();
+
+    /**
+     * Extension scenarios this suite skips by exact name, for a gap no tag isolates.
+     *
+     * <p>Prefer a tag in {@code @TckExcludeTags}. A name here is for a single scenario whose tags it
+     * shares with scenarios that pass; say why next to it. Canonical scenarios are not skipped.
+     *
+     * @return scenario names, as the feature files spell them; empty by default
+     */
+    default Set<String> excludedScenarios() {
+        return Collections.emptySet();
+    }
 
     /** The running Compose stack, for steps that need a port the adoption does not use itself. */
     BackendEndpoint backendEndpoint();

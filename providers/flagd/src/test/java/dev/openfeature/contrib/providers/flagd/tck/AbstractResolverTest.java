@@ -86,7 +86,7 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
 
     @Override
     public FeatureProvider createProvider(BackendEndpoint endpoint) {
-        return new FlagdProvider(customized(flagSource(baseOptions().deadline(CONNECTED_DEADLINE_MS), endpoint))
+        return new FlagdProvider(adjust(customized(flagSource(baseOptions().deadline(CONNECTED_DEADLINE_MS), endpoint)))
                 .build());
     }
 
@@ -148,6 +148,17 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
     @Override
     public Set<Capability> capabilities() {
         return Capability.declarableExcept(Capability.REINITIALIZATION);
+    }
+
+    /**
+     * Adapts the options once a scenario's customizations are in; a resolver that reads an option
+     * differently overrides this.
+     *
+     * @param builder the options being built, customizations applied
+     * @return the same builder
+     */
+    protected FlagdOptions.FlagdOptionsBuilder adjust(FlagdOptions.FlagdOptionsBuilder builder) {
+        return builder;
     }
 
     private FlagdOptions.FlagdOptionsBuilder customized(FlagdOptions.FlagdOptionsBuilder builder) {
