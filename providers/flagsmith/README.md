@@ -79,10 +79,11 @@ Options can be defined using the FlagsmithProviderOptions builder. Below are all
 
 ## Provider conformance (TCK)
 
-This provider adopts the [OpenFeature Provider TCK](../../tools/tck/README.md) as a single suite,
-`FlagsmithProviderTckTest`, in `src/test/java/.../flagsmith/tck/`. That class records which
-capabilities are declared, which are withheld and why, and every known deviation. The backend is the
-[Flagsmith TCK testbed](https://github.com/aepfli/flagsmith-tck-testbed).
+This provider adopts the [OpenFeature Provider TCK](../../tools/tck/README.md) in two suites, one per
+evaluation mode: `RemoteEvaluationTckTest` (against the Edge Proxy) and `LocalEvaluationTckTest`
+(the SDK's own engine over the environment document), in `src/test/java/.../flagsmith/tck/`.
+`AbstractFlagsmithTckTest` records which capabilities are declared, which are withheld and why. The
+backend is the [Flagsmith TCK testbed](https://github.com/aepfli/flagsmith-tck-testbed).
 
 ```bash
 mvn -Ptck -pl providers/flagsmith -am test
@@ -90,6 +91,21 @@ mvn -Ptck -pl providers/flagsmith -am test
 
 The suite is Docker-gated. The root pom excludes every provider's `tck` package from the default
 build and its `tck` profile runs only that package, so `-am` adds no other module's tests.
+
+### Flagsmith features (extensions)
+
+The testbed's own Gherkin features (bucketing, override priority, operators, refresh) run inside
+the same suites through the TCK's extension hook: each suite selects the scenarios tagged `@remote`
+or `@local`, and the steps are `openfeature.tck.extensions.FlagsmithSteps`. Until the features are released they come
+from a local directory, and need a testbed image serving their configurations:
+
+```bash
+FLAGSMITH_TESTBED_IMAGE=<testbed image with the feature configs> \
+  mvn -Ptck -pl providers/flagsmith -am test -Dflagsmith.tck.features=/path/to/testbed/features
+```
+
+`FLAGSMITH_TESTBED_IMAGE` overrides the image pinned in `src/test/resources/tck/docker-compose.yaml`
+for any run.
 
 **CI runs it** in the `Provider TCK` job, apart from the main matrix. Set
 `tck.testFailureIgnore` to `true` in this module's pom to report the failures without failing it.

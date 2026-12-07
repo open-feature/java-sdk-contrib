@@ -12,6 +12,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 /**
  * The OpenFeature Provider Conformance Suite against the Flagsmith <b>Java</b> provider.
@@ -19,14 +21,15 @@ import java.util.Set;
  * <p>The provider evaluates either remotely, against the Edge Proxy, or locally, with its own
  * engine over the environment document; {@link RemoteEvaluationTckTest} and
  * {@link LocalEvaluationTckTest} run the suite once in each mode against the same stack. Both also
- * run the testbed's own Flagsmith features (bucketing, override priority) when they are on the
- * classpath under {@code extensions/}; each selects the scenarios tagged for its mode.
+ * run the testbed's own Flagsmith features (bucketing, override priority, operators, refresh) when
+ * they are on the classpath under {@code extensions/}; each selects the scenarios tagged for its
+ * mode, and {@link FlagsmithTckHarness} is what their steps need from it.
  *
  * <p>The backend, and how the four language adoptions compare against it, are documented once in
  * <a href="https://github.com/aepfli/flagsmith-tck-testbed">aepfli/flagsmith-tck-testbed</a> rather
  * than restated in each adoption.
  */
-abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest {
+abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest implements FlagsmithTckHarness {
 
     /** Fixed by the testbed, because the control API cannot hand connection parameters to a provider. */
     static final String SERVER_SIDE_KEY = "ser.provider-tck-server-key";
@@ -38,6 +41,10 @@ abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest {
     static final String IMAGE_VARIABLE = "FLAGSMITH_TESTBED_IMAGE";
 
     private static final int PROXY_PORT = 8000;
+
+    /** Per-scenario option changes recorded by the extension steps; see {@link FlagsmithTckHarness}. */
+    private final List<Consumer<FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder>> customizations =
+            new CopyOnWriteArrayList<>();
 
     /**
      * Sets the mode's options on top of the shared ones.
@@ -79,15 +86,29 @@ abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest {
         // trailing slash: remote evaluation requests "flags/" beneath it, local evaluation
         // "environment-document/".
         String baseUri = String.format("http://%s:%d/api/v1/", endpoint.host(), endpoint.port(PROXY_PORT));
-        return new FlagsmithProvider(mode(baseOptions(baseUri)).build());
+        return new FlagsmithProvider(build(baseUri));
     }
 
     @Override
     public FeatureProvider createUnavailableProvider() {
         // Pointed at a closed port on localhost, never at the backend under test -- that has to
         // stay up, and simulated outages belong to the control API.
-        return new FlagsmithProvider(
-                mode(baseOptions("http://localhost:9999/api/v1/")).build());
+        return new FlagsmithProvider(build("http://localhost:9999/api/v1/"));
+    }
+
+    @Override
+    public void customize(Consumer<FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder> customization) {
+        customizations.add(customization);
+    }
+
+    @Override
+    public void resetCustomizations() {
+        customizations.clear();
+    }
+
+    @Override
+    public String controlUrl() {
+        return "http://" + endpoint().host() + ":" + endpoint().port(controlPort());
     }
 
     /**
@@ -128,6 +149,14 @@ abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest {
     @Override
     public Set<Capability> capabilities() {
         return EnumSet.of(Capability.TARGETING, Capability.DISABLED_FLAGS, Capability.STRING_TYPING);
+    }
+
+    private FlagsmithProviderOptions build(String baseUri) {
+        FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder options = mode(baseOptions(baseUri));
+        customizations.forEach(customization -> customization.accept(options));
+        // reapplied after the customizations, so nothing a scenario records can point the provider
+        // away from the testbed
+        return options.apiKey(SERVER_SIDE_KEY).baseUri(baseUri).build();
     }
 
     private static FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder baseOptions(String baseUri) {

@@ -88,4 +88,39 @@
 
     </dependencies>
 
+    <profiles>
+        <!-- TEMPORARY, until the Flagsmith testbed's features/ is released: put a local features
+             directory on the test classpath under extensions/, where the TCK looks for adopter
+             features. Off unless the property is set:
+
+               mvn -Ptck -pl providers/flagsmith -am test -Dflagsmith.tck.features=/path/to/testbed/features
+
+             The features need a testbed image that serves their configurations; point the Compose
+             file at one with the FLAGSMITH_TESTBED_IMAGE environment variable. Once released, this
+             becomes a `test-harness` submodule of aepfli/flagsmith-tck-testbed at a tag, with
+             test-harness/features as a plain testResource, as providers/flagd does. -->
+        <profile>
+            <id>flagsmith-tck-features</id>
+            <activation>
+                <property>
+                    <name>flagsmith.tck.features</name>
+                </property>
+            </activation>
+            <build>
+                <testResources>
+                    <testResource>
+                        <directory>src/test/resources</directory>
+                    </testResource>
+                    <testResource>
+                        <directory>${flagsmith.tck.features}</directory>
+                        <targetPath>extensions</targetPath>
+                        <includes>
+                            <include>*.feature</include>
+                        </includes>
+                    </testResource>
+                </testResources>
+            </build>
+        </profile>
+    </profiles>
+
 </project>
