@@ -4,17 +4,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.openfeature.contrib.providers.flagd.FlagdOptions;
 import dev.openfeature.contrib.providers.flagd.resolver.rpc.cache.CacheType;
 import dev.openfeature.contrib.providers.flagd.tck.FlagdTckHarness;
+import dev.openfeature.contrib.tools.tck.ProviderTck;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
 import dev.openfeature.sdk.Value;
 import io.cucumber.java.After;
+import io.cucumber.java.Before;
+import io.cucumber.java.Scenario;
 import io.cucumber.java.en.Given;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.opentest4j.TestAbortedException;
 
 /**
  * Shared steps for the flagd extension scenarios: the provider options the testbed's features set.
@@ -47,6 +52,30 @@ public class FlagdSteps {
 
     public FlagdSteps(ProviderTckHarness harness) {
         this.flagd = (FlagdTckHarness) harness;
+    }
+
+    /**
+     * Skips an extension scenario the suite names in {@link FlagdTckHarness#excludedScenarios()}.
+     * Runs after the TCK's own selection ({@code order = 0}) and before it prepares the backend.
+     *
+     * @param scenario the scenario about to run
+     */
+    @Before(order = 1)
+    public void skipExcludedScenario(Scenario scenario) {
+        if (isExtension(scenario.getUri()) && flagd.excludedScenarios().contains(scenario.getName())) {
+            throw new TestAbortedException(
+                    "Skipped: scenario excluded by name by " + flagd.getClass().getSimpleName() + ".");
+        }
+    }
+
+    // the feature's parent directory is the extensions one, e.g. classpath:extensions/events.feature
+    private static boolean isExtension(URI source) {
+        String path = source.toString().replace('\\', '/');
+        int file = path.lastIndexOf('/');
+        String parent = file < 0 ? "" : path.substring(0, file);
+        return parent.equals(ProviderTck.EXTENSIONS)
+                || parent.endsWith(":" + ProviderTck.EXTENSIONS)
+                || parent.endsWith("/" + ProviderTck.EXTENSIONS);
     }
 
     /**
