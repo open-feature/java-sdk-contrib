@@ -378,24 +378,29 @@ The root pom's `tck` profile runs only the `tck` package, so `-am` adds no other
 **These suites also carry the rest of flagd-testbed's scenarios**: its `tck-extensions/`, read
 from the `test-harness` submodule and run through the TCK's extension hook, so they replace the
 former `e2e` suites. `ConfigCucumberTest` still reads `config.feature` from the `test-harness`
-submodule; it needs no backend and runs in the default build. The root pom excludes every
-provider's `tck` package from the default build and from `-Pe2e`.
+submodule; it needs no backend and runs in the default build. The root pom keeps every provider's
+`tck` package out of the default build; this module's `e2e` and `e2e-only` profiles put its own back.
 
-**CI runs them in a job of their own**, `Provider TCK` in `ci.yml`, on every pull request. It sits
-apart from the `main` matrix so a conformance failure cannot be read as a regression there. Set
-`tck.testFailureIgnore` to `true` in this module's pom, or pass `-Dtck.testFailureIgnore=true`, to
-report failures without failing the build.
+**CI runs them twice.** The `main` matrix activates `e2e` on every leg, and `e2e-only` on the JDK 11,
+JRE 11 and JRE 25 legs, so the three suites run there as flagd's e2e tests, inside the required
+`Build` check: a failure there is a regression. The `Provider TCK` job runs every provider's adoption
+on JDK 21 as well; flagd does not set `tck.testFailureIgnore`, so it fails there too. Set it to `true`
+in this module's pom, or pass `-Dtck.testFailureIgnore=true`, to report failures without failing.
 
-On `flagd-testbed` v3.11.0, 65 scenarios and 2 skipped in each gRPC mode, and **all 63 pass in both**.
-Any failure is a regression.
+On `flagd-testbed` v4.0.0-beta.2 the suites execute 336 scenarios over gRPC (RPC), 342
+in-process and 314 from a file, and all of them pass. The rest of the 520 each suite discovers is
+skipped by tag or capability; `@resolve` (#1979) is the largest group.
 
 The file resolver reads its ruleset off the disk, so `FileTest` has the testbed write it to a
 bind-mounted directory (`composeEnvironment()` sets `FLAGS_DIR`) and points the provider at
-`allFlags.json` there. It withholds `@stale` on top of `@reinitialization`: the only outage the
-control API can stage is stopping flagd's listeners, which a file already on disk does not notice.
-`@configuration-change` holds, through polling rather than a stream.
+`allFlags.json` there, or at the mirrored `selector-*.json` file a scenario's selector names. It
+withholds `@stale` on top of `@reinitialization`: the only outage the control API can stage is
+stopping flagd's listeners, which a file already on disk does not notice. For the same reason it
+skips, by name, the three `events.feature` outage chains. `@configuration-change` holds, through
+polling rather than a stream.
 
-The two skips are the withheld `@reinitialization` and `@large-integers`, which the Java SDK cannot
-ask for. The three scenarios that used to fail on flags the testbed did not serve
-(open-feature/flagd-testbed#392) pass from v3.11.0 on, and the one that used to fail in-process
-passes since `FlagdCore` stopped narrowing a `Double` with `intValue()` (#1957).
+One scenario is skipped in file mode because the provider fails it: `Flag set metadata change
+reports a flag that inherits the changed key`. `FlagdCore.getChangedFlagsKeys` compares only the
+flags, not the flag set's own `metadata`, so a flag that inherits a changed flag-set key is left out
+of `flagsChanged`. RPC and in-process pass it, because flagd merges flag-set metadata into each flag
+before it syncs.
