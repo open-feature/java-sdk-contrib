@@ -227,11 +227,21 @@ public class FlagSteps extends AbstractSteps {
         assertThat(event.details().getFlagsChanged()).contains(state.flag.key());
     }
 
-    /** Asserts the flag under test is absent from the payload of the most recently matched event. */
+    /**
+     * Asserts the flag under test is absent from the payload of the most recently matched event.
+     *
+     * <p>An event without {@code flagsChanged} fails: the SDK reads a missing list as "unspecified",
+     * which says nothing about whether this flag was left out.
+     */
     @Then("the flag should not be part of the event payload")
     public void theFlagShouldNotBePartOfTheEventPayload() {
         ProviderEventRecord event = state.lastEvent.orElseThrow(
                 () -> new AssertionError("No event has been matched yet; await an event before asserting its payload"));
+        assertThat(event.details() == null ? null : event.details().getFlagsChanged())
+                .withFailMessage(
+                        "The %s event carried no flagsChanged, so it cannot tell whether '%s' was left out.",
+                        event.type(), state.flag.key())
+                .isNotNull();
         assertThat(event.details().getFlagsChanged()).doesNotContain(state.flag.key());
     }
 
