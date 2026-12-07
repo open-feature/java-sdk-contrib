@@ -6,7 +6,6 @@ import dev.openfeature.contrib.providers.flagsmith.tck.FlagsmithTckHarness;
 import dev.openfeature.contrib.tools.tck.BackendControl;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
 import dev.openfeature.contrib.tools.tck.TckState;
-import dev.openfeature.contrib.tools.tck.internal.steps.ProviderSteps;
 import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.MutableContext;
 import dev.openfeature.sdk.Reason;
@@ -28,15 +27,15 @@ import java.time.Duration;
  * as {@code features/STEPS.md} defines them.
  *
  * <p>The vocabulary is neutral, written for a plain Flagsmith SDK harness as much as for an
- * OpenFeature one, so it maps onto the TCK rather than reusing its wording:
+ * OpenFeature one; where it overlaps with the TCK it uses the TCK's wording:
  *
  * <ul>
  *   <li>A Flagsmith identity is the OpenFeature targeting key, and its traits are the other context
  *       attributes, passed through unchanged.
- *   <li>{@code a Flagsmith environment with "<config>" configuration} is the TCK's own
- *       {@code a stable provider with "<config>" configuration}: the control API serves the named
- *       document, then the suite's harness builds the provider in its mode and the TCK registers it.
- *       There is one way to build a provider, and the mode is the suite's, not the scenario's.
+ *   <li>The configuration step is the TCK's own {@code a stable provider with "<config>"
+ *       configuration}, which the features use verbatim: the control API serves the named document,
+ *       then the suite's harness builds a new provider in its mode and the TCK registers it. There is
+ *       one way to build a provider, and the mode is the suite's, not the scenario's.
  *   <li>The flag under test is the TCK's {@code a String-flag with key ... and a default value ...},
  *       which the features use verbatim.
  * </ul>
@@ -50,17 +49,14 @@ public class FlagsmithSteps {
 
     private final TckState state;
 
-    private final ProviderSteps provider;
-
     private final BackendControl backend;
 
     private final FlagsmithTckHarness flagsmith;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
-    public FlagsmithSteps(TckState state, ProviderSteps provider, BackendControl backend, ProviderTckHarness harness) {
+    public FlagsmithSteps(TckState state, BackendControl backend, ProviderTckHarness harness) {
         this.state = state;
-        this.provider = provider;
         this.backend = backend;
         this.flagsmith = (FlagsmithTckHarness) harness;
     }
@@ -80,24 +76,6 @@ public class FlagsmithSteps {
     @Given("the Flagsmith client refreshes its environment every {int} second(s)")
     public void refreshesEvery(int seconds) {
         flagsmith.customize(options -> options.environmentRefreshIntervalSeconds(seconds));
-    }
-
-    /**
-     * Serves the named environment document and replaces the provider with a fresh one, so nothing
-     * the previous provider cached survives. May appear more than once in a scenario.
-     *
-     * @param configuration the testbed's configuration name, {@code launchpad/configs/<name>.json}
-     */
-    @Given("a Flagsmith environment with {string} configuration")
-    public void aFlagsmithEnvironment(String configuration) {
-        if (state.domain != null) {
-            // the TCK's own teardown: swaps the scenario's provider for a no-op, which shuts it down
-            provider.tearDown();
-        }
-        state.context = new MutableContext();
-        state.evaluation = null;
-        state.thrown = null;
-        provider.createProviderWithConfiguration("stable", configuration);
     }
 
     /**
@@ -172,19 +150,6 @@ public class FlagsmithSteps {
 
     /**
      * Evaluates for an identity with one typed trait.
-     *
-     * @param identifier the identity
-     * @param type {@code String}, {@code Boolean}, {@code Integer} or {@code Float}
-     * @param key the trait key
-     * @param value the trait value, converted to {@code type}
-     */
-    @When("the flag is evaluated for identity {string} with {word} trait {string} = {string}")
-    public void evaluatedForIdentityWithTypedTrait(String identifier, String type, String key, String value) {
-        evaluatedForIdentityWithTraitOfType(identifier, key, type, value);
-    }
-
-    /**
-     * Evaluates for an identity with one typed trait; the spelling {@code operators.feature} uses.
      *
      * @param identifier the identity
      * @param key the trait key
@@ -297,7 +262,8 @@ public class FlagsmithSteps {
 
     private void evaluate(MutableContext context) {
         if (state.client == null) {
-            throw new IllegalStateException("No provider: the scenario needs 'a Flagsmith environment' first.");
+            throw new IllegalStateException(
+                    "No provider: the scenario needs 'a stable provider with \"<config>\" configuration' first.");
         }
         if (!"String".equals(state.flag.type())) {
             throw new IllegalArgumentException(
