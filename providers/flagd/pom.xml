@@ -20,8 +20,12 @@
         <com.vmlens.version>1.2.28</com.vmlens.version>
         <!-- Transitive flagd-core version -->
         <flagd-core.version>[3.0.0,4.0.0)</flagd-core.version>
-        <!-- Match any tck version locally; CI resolves it from the reactor -->
-        <tck.version>[0.1.0,)</tck.version>
+        <!--
+            Exactly the reactor's tools/tck version, so a build resolves the module in this checkout
+            and never a later release from Central. release-please bumps it with tools/tck (see the
+            xml extra-file in release-please-config.json).
+        -->
+        <tck.version>0.1.1</tck.version>
         <!--
             Fail the root pom's `tck` profile on a failing scenario (the root default). Set true
             to report the known failures without failing the build.
@@ -106,7 +110,7 @@
         <!--
             OpenFeature Provider TCK. Brings its own Gherkin, step definitions and Compose
             lifecycle; the three classes under src/test/java/.../flagd/tck are the whole
-            adoption. Version range so a local reactor build matches whatever is checked out.
+            adoption. Pinned to the reactor's version; see tck.version.
         -->
         <dependency>
             <groupId>dev.openfeature.contrib.tools</groupId>

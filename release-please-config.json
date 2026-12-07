@@ -213,7 +213,12 @@
       "versioning": "default",
       "extra-files": [
         "pom.xml",
-        "README.md"
+        "README.md",
+        {
+          "type": "xml",
+          "path": "/providers/flagd/pom.xml",
+          "xpath": "//*[local-name()='project']/*[local-name()='properties']/*[local-name()='tck.version']"
+        }
       ]
     },
     "tools/flagd-api-testkit": {
