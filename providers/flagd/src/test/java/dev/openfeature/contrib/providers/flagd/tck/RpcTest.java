@@ -25,7 +25,7 @@ public class RpcTest extends AbstractResolverTest {
     }
 
     @Override
-    public Config.Resolver resolver() {
+    protected Config.Resolver resolver() {
         return Config.Resolver.RPC;
     }
 

@@ -44,7 +44,7 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
     private final List<Consumer<FlagdOptions.FlagdOptionsBuilder>> customizations = new CopyOnWriteArrayList<>();
 
     /** The resolver under test. */
-    public abstract Config.Resolver resolver();
+    protected abstract Config.Resolver resolver();
 
     /**
      * The container-internal port this mode waits on before the first scenario.
@@ -131,11 +131,6 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
     @Override
     public BackendEndpoint backendEndpoint() {
         return endpoint();
-    }
-
-    @Override
-    public String launchpadUrl() {
-        return "http://" + endpoint().host() + ":" + endpoint().port(controlPort());
     }
 
     /**

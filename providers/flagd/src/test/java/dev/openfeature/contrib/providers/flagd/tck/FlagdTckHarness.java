@@ -42,7 +42,4 @@ public interface FlagdTckHarness {
 
     /** The running Compose stack, for steps that need a port the adoption does not use itself. */
     BackendEndpoint backendEndpoint();
-
-    /** Base URL of the flagd-testbed launchpad control API, without a trailing slash. */
-    String launchpadUrl();
 }

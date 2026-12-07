@@ -5,9 +5,6 @@
 	path = providers/flagd/test-harness
 	url = https://github.com/open-feature/test-harness.git
 	branch = v4.0.0-beta.2
-[submodule "providers/flagd/spec"]
-	path = providers/flagd/spec
-	url = https://github.com/open-feature/spec.git
 [submodule "providers/go-feature-flag/wasm-releases"]
 	path = providers/go-feature-flag/wasm-releases
 	url = https://github.com/go-feature-flag/wasm-releases.git
