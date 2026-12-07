@@ -7,24 +7,46 @@ import dev.openfeature.contrib.tools.tck.Capability;
 import dev.openfeature.contrib.tools.tck.ContainerizedProviderTckTest;
 import dev.openfeature.sdk.FeatureProvider;
 import java.io.File;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * The OpenFeature Provider Conformance Suite against the Flagsmith <b>Java</b> provider.
  *
+ * <p>The provider evaluates either remotely, against the Edge Proxy, or locally, with its own
+ * engine over the environment document; {@link RemoteEvaluationTckTest} and
+ * {@link LocalEvaluationTckTest} run the suite once in each mode against the same stack. Both also
+ * run the testbed's own Flagsmith features (bucketing, override priority) when they are on the
+ * classpath under {@code extensions/}; each selects the scenarios tagged for its mode.
+ *
  * <p>The backend, and how the four language adoptions compare against it, are documented once in
  * <a href="https://github.com/aepfli/flagsmith-tck-testbed">aepfli/flagsmith-tck-testbed</a> rather
  * than restated in each adoption.
  */
-public class FlagsmithProviderTckTest extends ContainerizedProviderTckTest {
+abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest {
 
     /** Fixed by the testbed, because the control API cannot hand connection parameters to a provider. */
-    private static final String SERVER_SIDE_KEY = "ser.provider-tck-server-key";
+    static final String SERVER_SIDE_KEY = "ser.provider-tck-server-key";
+
+    /**
+     * Names another testbed image for the Compose stack, e.g. a local build carrying configurations
+     * the published image does not have yet. Unset, the Compose file's pinned image is used.
+     */
+    static final String IMAGE_VARIABLE = "FLAGSMITH_TESTBED_IMAGE";
 
     private static final int PROXY_PORT = 8000;
+
+    /**
+     * Sets the mode's options on top of the shared ones.
+     *
+     * @param options the options builder, with the API key, base URI and boolean handling set
+     * @return the same builder
+     */
+    protected abstract FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder mode(
+            FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder options);
 
     @Override
     public File composeFile() {
@@ -33,36 +55,39 @@ public class FlagsmithProviderTckTest extends ContainerizedProviderTckTest {
 
     @Override
     public List<Integer> backendPorts() {
-        return Arrays.asList(PROXY_PORT);
+        return Collections.singletonList(PROXY_PORT);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Passes {@value #IMAGE_VARIABLE} through when it is set. The Compose file falls back to the
+     * published image, but the Compose invocation does not inherit this JVM's environment, so an
+     * override has to be handed over explicitly.
+     */
+    @Override
+    public Map<String, String> composeEnvironment() {
+        String image = System.getenv(IMAGE_VARIABLE);
+        return image == null || image.isEmpty()
+                ? Collections.emptyMap()
+                : Collections.singletonMap(IMAGE_VARIABLE, image);
     }
 
     @Override
     public FeatureProvider createProvider(BackendEndpoint endpoint) {
         // The Flagsmith SDK appends its own path segments, so baseUri is the API root with a
-        // trailing slash: remote evaluation requests "flags/" beneath it.
+        // trailing slash: remote evaluation requests "flags/" beneath it, local evaluation
+        // "environment-document/".
         String baseUri = String.format("http://%s:%d/api/v1/", endpoint.host(), endpoint.port(PROXY_PORT));
-
-        FlagsmithProviderOptions options = FlagsmithProviderOptions.builder()
-                .apiKey(SERVER_SIDE_KEY)
-                .baseUri(baseUri)
-                // Set explicitly, not left to the default: every canonical flag is seeded enabled,
-                // so reading `enabled` instead of feature_state_value would resolve
-                // boolean-zero-flag to true -- exactly what the falsy-value scenario catches.
-                .usingBooleanConfigValue(true)
-                .build();
-        return new FlagsmithProvider(options);
+        return new FlagsmithProvider(mode(baseOptions(baseUri)).build());
     }
 
     @Override
     public FeatureProvider createUnavailableProvider() {
         // Pointed at a closed port on localhost, never at the backend under test -- that has to
         // stay up, and simulated outages belong to the control API.
-        FlagsmithProviderOptions options = FlagsmithProviderOptions.builder()
-                .apiKey(SERVER_SIDE_KEY)
-                .baseUri("http://localhost:9999/api/v1/")
-                .usingBooleanConfigValue(true)
-                .build();
-        return new FlagsmithProvider(options);
+        return new FlagsmithProvider(
+                mode(baseOptions("http://localhost:9999/api/v1/")).build());
     }
 
     /**
@@ -103,5 +128,19 @@ public class FlagsmithProviderTckTest extends ContainerizedProviderTckTest {
     @Override
     public Set<Capability> capabilities() {
         return EnumSet.of(Capability.TARGETING, Capability.DISABLED_FLAGS, Capability.STRING_TYPING);
+    }
+
+    private static FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder baseOptions(String baseUri) {
+        // The provider's default baseUri is Flagsmith's hosted API; test traffic must never reach it.
+        if (baseUri == null || baseUri.contains("flagsmith.com")) {
+            throw new IllegalArgumentException("The TCK must point the provider at the testbed, not " + baseUri);
+        }
+        return FlagsmithProviderOptions.builder()
+                .apiKey(SERVER_SIDE_KEY)
+                .baseUri(baseUri)
+                // Set explicitly, not left to the default: every canonical flag is seeded enabled,
+                // so reading `enabled` instead of feature_state_value would resolve
+                // boolean-zero-flag to true -- exactly what the falsy-value scenario catches.
+                .usingBooleanConfigValue(true);
     }
 }
