@@ -23,7 +23,7 @@ public class InProcessTest extends AbstractResolverTest {
     }
 
     @Override
-    public Config.Resolver resolver() {
+    protected Config.Resolver resolver() {
         return Config.Resolver.IN_PROCESS;
     }
 

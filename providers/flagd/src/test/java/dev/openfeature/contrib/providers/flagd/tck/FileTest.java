@@ -68,7 +68,7 @@ public class FileTest extends AbstractResolverTest {
     }
 
     @Override
-    public Config.Resolver resolver() {
+    protected Config.Resolver resolver() {
         return Config.Resolver.FILE;
     }
 
