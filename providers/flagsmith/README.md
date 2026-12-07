@@ -96,16 +96,21 @@ build and its `tck` profile runs only that package, so `-am` adds no other modul
 
 The testbed's own Gherkin features (bucketing, override priority, operators, refresh) run inside
 the same suites through the TCK's extension hook: each suite selects the scenarios tagged `@remote`
-or `@local`, and the steps are `openfeature.tck.extensions.FlagsmithSteps`. Until the features are released they come
-from a local directory, and need a testbed image serving their configurations:
+or `@local`, excludes `@disabled-value` (a disabled flag's configured value, which no OpenFeature
+API exposes), and the steps are `openfeature.tck.extensions.FlagsmithSteps`.
+
+The testbed is the `test-harness` submodule, pinned to a release tag. Its `features/` is a test
+resource under `extensions/`, and its `docker-compose.yaml` is the stack the suites start, so the
+image tag follows the submodule: tag `vX.Y.Z` runs `ghcr.io/aepfli/flagsmith-tck-testbed:X.Y.Z`.
+The build runs `git submodule update --init test-harness` at `initialize`. To move to a new release,
+check out its tag in the submodule and update `branch` in `.gitmodules`.
+
+`FLAGSMITH_TESTBED_IMAGE=<repository>[:<tag>]` runs another image, e.g. a local build carrying
+configurations the release does not have yet:
 
 ```bash
-FLAGSMITH_TESTBED_IMAGE=<testbed image with the feature configs> \
-  mvn -Ptck -pl providers/flagsmith -am test -Dflagsmith.tck.features=/path/to/testbed/features
+FLAGSMITH_TESTBED_IMAGE=localhost/flagsmith-tck-testbed:dev mvn -Ptck -pl providers/flagsmith -am test
 ```
-
-`FLAGSMITH_TESTBED_IMAGE` overrides the image pinned in `src/test/resources/tck/docker-compose.yaml`
-for any run.
 
 **CI runs it** in the `Provider TCK` job, apart from the main matrix. Set
 `tck.testFailureIgnore` to `true` in this module's pom to report the failures without failing it.

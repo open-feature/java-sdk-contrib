@@ -9,6 +9,7 @@ import dev.openfeature.sdk.FeatureProvider;
 import java.io.File;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +37,8 @@ abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest imp
 
     /**
      * Names another testbed image for the Compose stack, e.g. a local build carrying configurations
-     * the published image does not have yet. Unset, the Compose file's pinned image is used.
+     * the release does not have yet, as {@code repository[:tag]}. Unset, the stack runs the image of
+     * the {@code test-harness} submodule's release.
      */
     static final String IMAGE_VARIABLE = "FLAGSMITH_TESTBED_IMAGE";
 
@@ -55,9 +57,21 @@ abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest imp
     protected abstract FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder mode(
             FlagsmithProviderOptions.FlagsmithProviderOptionsBuilder options);
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The testbed's own stack, from the {@code test-harness} submodule, so the image tag follows
+     * the submodule: a checkout of tag {@code vX.Y.Z} runs image {@code X.Y.Z}.
+     */
     @Override
     public File composeFile() {
-        return new File("src/test/resources/tck/docker-compose.yaml");
+        return new File("test-harness/docker-compose.yaml");
+    }
+
+    /** The testbed's compose file names its service {@code flagsmith}. */
+    @Override
+    public String backendService() {
+        return "flagsmith";
     }
 
     @Override
@@ -68,16 +82,23 @@ abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest imp
     /**
      * {@inheritDoc}
      *
-     * <p>Passes {@value #IMAGE_VARIABLE} through when it is set. The Compose file falls back to the
-     * published image, but the Compose invocation does not inherit this JVM's environment, so an
-     * override has to be handed over explicitly.
+     * <p>Translates {@value #IMAGE_VARIABLE} into the testbed compose file's {@code IMAGE} and
+     * {@code VERSION} when it is set; the Compose invocation does not inherit this JVM's environment,
+     * so an override has to be handed over explicitly. A reference without a tag runs
+     * {@code latest}.
      */
     @Override
     public Map<String, String> composeEnvironment() {
         String image = System.getenv(IMAGE_VARIABLE);
-        return image == null || image.isEmpty()
-                ? Collections.emptyMap()
-                : Collections.singletonMap(IMAGE_VARIABLE, image);
+        if (image == null || image.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        int colon = image.lastIndexOf(':');
+        boolean tagged = colon > image.lastIndexOf('/');
+        Map<String, String> environment = new HashMap<>();
+        environment.put("IMAGE", tagged ? image.substring(0, colon) : image);
+        environment.put("VERSION", tagged ? image.substring(colon + 1) : "latest");
+        return environment;
     }
 
     @Override
