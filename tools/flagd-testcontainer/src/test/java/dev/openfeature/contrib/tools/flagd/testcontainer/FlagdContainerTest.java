@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.openfeature.contrib.providers.flagd.Config;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -132,7 +133,7 @@ class FlagdContainerTest {
             assertThat(connection.getManagementPort()).isEqualTo(flagd.getManagementPort());
             assertThat(connection.getSyncPort()).isEqualTo(flagd.getSyncPort());
             assertThat(connection.getOfrepPort()).isEqualTo(flagd.getOfrepPort());
-            assertThat(connection.toEnv(FlagdResolver.RPC))
+            assertThat(connection.toEnv(Config.Resolver.RPC))
                     .isEqualTo(Map.of(
                             "FLAGD_RESOLVER",
                             "rpc",
@@ -142,7 +143,7 @@ class FlagdContainerTest {
                             String.valueOf(flagd.getEvaluationPort()),
                             "FLAGD_TLS",
                             "false"));
-            assertThat(connection.toEnv(FlagdResolver.IN_PROCESS))
+            assertThat(connection.toEnv(Config.Resolver.IN_PROCESS))
                     .containsEntry("FLAGD_RESOLVER", "in-process")
                     .containsEntry("FLAGD_PORT", String.valueOf(flagd.getSyncPort()))
                     .containsEntry("FLAGD_SYNC_PORT", String.valueOf(flagd.getSyncPort()));
@@ -158,13 +159,13 @@ class FlagdContainerTest {
                         .withNetworkAliases("flagd")) {
             flagd.start();
             FlagdConnection connection = flagd.getNetworkConnection();
-            assertThat(connection.toEnv(FlagdResolver.IN_PROCESS))
+            assertThat(connection.toEnv(Config.Resolver.IN_PROCESS))
                     .containsEntry("FLAGD_HOST", "flagd")
                     .containsEntry("FLAGD_PORT", "8015");
 
             try (GenericContainer<?> app = new GenericContainer<>("curlimages/curl:8.11.1")
                     .withNetwork(network)
-                    .withEnv(connection.toEnv(FlagdResolver.RPC))
+                    .withEnv(connection.toEnv(Config.Resolver.RPC))
                     .withCommand(
                             "-s",
                             "-X",

@@ -23,19 +23,17 @@ import org.testcontainers.utility.MountableFile;
  * <pre>{@code
  * try (FlagdContainer flagd = new FlagdContainer().withFlagsFromClasspath("flags.json")) {
  *     flagd.start();
- *     FlagdProvider provider = new FlagdProvider(FlagdOptions.builder()
- *             .host(flagd.getHost())
- *             .port(flagd.getEvaluationPort())
- *             .build());
+ *     FlagdProvider provider = new FlagdProvider(
+ *             flagd.getConnection().toFlagdOptions(Config.Resolver.RPC).build());
  * }
  * }</pre>
  */
 public class FlagdContainer extends GenericContainer<FlagdContainer> {
 
-    /** The flagd image this module is tested against. */
+    /** The default flagd image name used in the no-arg constructor. This module is tested against this container. */
     public static final DockerImageName DEFAULT_IMAGE_NAME = DockerImageName.parse("ghcr.io/open-feature/flagd");
 
-    /** The flagd image tag this module is tested against. */
+    /** The flagd image version tag used in the no-arg constructor. This module is tested against this version. */
     public static final String DEFAULT_TAG = "v0.18.1";
 
     /** Port of the flag evaluation service (gRPC and Connect/HTTP). */
@@ -50,8 +48,16 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
     /** Port of the OFREP service. */
     public static final int OFREP_PORT = 8016;
 
+    // Fixed, non-configurable path inside the container that files are copied into if withFlags*,
+    // updateFlags and withTls are used.
     private static final String FLAGS_DIR = "/etc/flagd/";
+    // Fixed, non-configurable path inside the container that withTls copies the caller's certificate
+    // to. It is not a default: no certificate is provided, and the path is only used when TLS is
+    // enabled through withTls.
     private static final String TLS_CERT_PATH = FLAGS_DIR + "tls/server-cert.pem";
+    // Fixed, non-configurable path inside the container that withTls copies the caller's private key
+    // to. It is not a default: no key is provided, and the path is only used when TLS is enabled
+    // through withTls.
     private static final String TLS_KEY_PATH = FLAGS_DIR + "tls/server-key.pem";
     // rw-r--r--: flagd runs as a non-root user and must be able to read every file copied in,
     // whatever the host file's own mode

@@ -1,5 +1,7 @@
 package dev.openfeature.contrib.tools.flagd.testcontainer;
 
+import dev.openfeature.contrib.providers.flagd.Config;
+import dev.openfeature.contrib.providers.flagd.FlagdOptions;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -162,11 +164,20 @@ public final class FlagdConnection {
      * Returns the port a provider using the given resolver connects to.
      *
      * @param resolver the provider's resolver
-     * @return the evaluation port for {@link FlagdResolver#RPC}, the sync port for {@link
-     *     FlagdResolver#IN_PROCESS}
+     * @return the evaluation port for {@link Config.Resolver#RPC}, the sync port for {@link
+     *     Config.Resolver#IN_PROCESS}
+     * @throws IllegalArgumentException for {@link Config.Resolver#FILE}, which reads a local file
+     *     instead of connecting to flagd
      */
-    public int getPort(FlagdResolver resolver) {
-        return resolver == FlagdResolver.IN_PROCESS ? syncPort : evaluationPort;
+    public int getPort(Config.Resolver resolver) {
+        switch (resolver) {
+            case RPC:
+                return evaluationPort;
+            case IN_PROCESS:
+                return syncPort;
+            default:
+                throw new IllegalArgumentException("the " + resolver + " resolver does not connect to flagd");
+        }
     }
 
     /**
@@ -192,19 +203,21 @@ public final class FlagdConnection {
      * Returns the environment variables that point a flagd provider at this connection, for
      * example to pass to an application container with {@code withEnv(...)}.
      *
-     * @param resolver the resolver the provider should use
+     * @param resolver the resolver the provider should use, {@link Config.Resolver#RPC} or {@link
+     *     Config.Resolver#IN_PROCESS}
      * @return {@code FLAGD_RESOLVER}, {@code FLAGD_HOST}, {@code FLAGD_PORT} and {@code FLAGD_TLS};
-     *     {@code FLAGD_SYNC_PORT} for {@link FlagdResolver#IN_PROCESS}; {@code
+     *     {@code FLAGD_SYNC_PORT} for {@link Config.Resolver#IN_PROCESS}; {@code
      *     FLAGD_SERVER_CERT_PATH} when TLS is enabled and the path is known; {@code
      *     FLAGD_SOURCE_SELECTOR} when a selector is set. {@code FLAGD_TLS} is set even when false,
      *     so it overrides a value already in the application's environment.
+     * @throws IllegalArgumentException for {@link Config.Resolver#FILE}
      */
-    public Map<String, String> toEnv(FlagdResolver resolver) {
+    public Map<String, String> toEnv(Config.Resolver resolver) {
         Map<String, String> env = new LinkedHashMap<>();
-        env.put(RESOLVER_ENV_VAR, resolver.getValue());
+        env.put(RESOLVER_ENV_VAR, resolver.asString());
         env.put(HOST_ENV_VAR, host);
         env.put(PORT_ENV_VAR, String.valueOf(getPort(resolver)));
-        if (resolver == FlagdResolver.IN_PROCESS) {
+        if (resolver == Config.Resolver.IN_PROCESS) {
             env.put(SYNC_PORT_ENV_VAR, String.valueOf(syncPort));
         }
         env.put(TLS_ENV_VAR, String.valueOf(tls));
@@ -215,6 +228,33 @@ public final class FlagdConnection {
             env.put(SOURCE_SELECTOR_ENV_VAR, sourceSelector);
         }
         return Collections.unmodifiableMap(env);
+    }
+
+    /**
+     * Returns a {@link FlagdOptions} builder that points a flagd provider at this connection, for a
+     * provider created in the test JVM. Further options can be set before building.
+     *
+     * <pre>{@code
+     * FlagdProvider provider = new FlagdProvider(
+     *         flagd.getConnection().toFlagdOptions(Config.Resolver.RPC).build());
+     * }</pre>
+     *
+     * <p>The resolver, host, port, TLS, certificate path and selector are always set, so values in
+     * the test JVM's {@code FLAGD_*} environment variables do not override them.
+     *
+     * @param resolver the resolver the provider should use, {@link Config.Resolver#RPC} or {@link
+     *     Config.Resolver#IN_PROCESS}
+     * @return a builder with the connection options set
+     * @throws IllegalArgumentException for {@link Config.Resolver#FILE}
+     */
+    public FlagdOptions.FlagdOptionsBuilder toFlagdOptions(Config.Resolver resolver) {
+        return FlagdOptions.builder()
+                .port(getPort(resolver))
+                .resolverType(resolver)
+                .host(host)
+                .tls(tls)
+                .certPath(tls ? serverCertPath : null)
+                .selector(sourceSelector);
     }
 
     // an IPv6 literal must be bracketed to be a valid URL authority

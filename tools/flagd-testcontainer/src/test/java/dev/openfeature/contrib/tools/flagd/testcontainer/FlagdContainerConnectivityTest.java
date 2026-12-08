@@ -3,6 +3,10 @@ package dev.openfeature.contrib.tools.flagd.testcontainer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.openfeature.contrib.providers.flagd.Config;
+import dev.openfeature.contrib.providers.flagd.FlagdOptions;
+import dev.openfeature.contrib.providers.flagd.FlagdProvider;
+import dev.openfeature.sdk.ImmutableContext;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -39,7 +43,7 @@ class FlagdContainerConnectivityTest {
 
             assertThat(connection.isTls()).isTrue();
             assertThat(connection.getEvaluationEndpoint()).startsWith("https://");
-            assertThat(connection.toEnv(FlagdResolver.RPC))
+            assertThat(connection.toEnv(Config.Resolver.RPC))
                     .containsEntry("FLAGD_TLS", "true")
                     .containsEntry(
                             "FLAGD_SERVER_CERT_PATH", cert().toAbsolutePath().toString());
@@ -73,7 +77,7 @@ class FlagdContainerConnectivityTest {
                         .withNetworkAliases("flagd")) {
             flagd.start();
             FlagdConnection connection = flagd.getNetworkConnection().withServerCertPath("/certs/ca.pem");
-            assertThat(connection.toEnv(FlagdResolver.RPC))
+            assertThat(connection.toEnv(Config.Resolver.RPC))
                     .containsEntry("FLAGD_TLS", "true")
                     .containsEntry("FLAGD_SERVER_CERT_PATH", "/certs/ca.pem");
 
@@ -178,7 +182,7 @@ class FlagdContainerConnectivityTest {
             String selector = flagd.getSourceSelectors().get(1);
             FlagdConnection connection = flagd.getConnection().withSourceSelector(selector);
 
-            assertThat(connection.toEnv(FlagdResolver.IN_PROCESS)).containsEntry("FLAGD_SOURCE_SELECTOR", selector);
+            assertThat(connection.toEnv(Config.Resolver.IN_PROCESS)).containsEntry("FLAGD_SOURCE_SELECTOR", selector);
 
             String syncUrl = "http://" + connection.getHost() + ":" + connection.getSyncPort() + "/v1/flags";
             HttpResponse<String> sync = HttpClient.newHttpClient()
@@ -296,17 +300,75 @@ class FlagdContainerConnectivityTest {
     void setsSyncPortOnlyForInProcess() {
         FlagdConnection connection = new FlagdConnection("localhost", 1, 2, 3, 4, false, null, null);
 
-        assertThat(connection.toEnv(FlagdResolver.IN_PROCESS))
+        assertThat(connection.toEnv(Config.Resolver.IN_PROCESS))
                 .containsEntry("FLAGD_PORT", "3")
                 .containsEntry("FLAGD_SYNC_PORT", "3");
-        assertThat(connection.toEnv(FlagdResolver.RPC)).doesNotContainKey("FLAGD_SYNC_PORT");
+        assertThat(connection.toEnv(Config.Resolver.RPC)).doesNotContainKey("FLAGD_SYNC_PORT");
+    }
+
+    @Test
+    void buildsFlagdOptionsFromConnection() {
+        FlagdConnection connection =
+                new FlagdConnection("flagd", 1, 2, 3, 4, true, "/certs/ca.pem", "/etc/flagd/flags-1.json");
+
+        FlagdOptions rpc = connection.toFlagdOptions(Config.Resolver.RPC).build();
+        assertThat(rpc.getResolverType()).isEqualTo(Config.Resolver.RPC);
+        assertThat(rpc.getHost()).isEqualTo("flagd");
+        assertThat(rpc.getPort()).isEqualTo(1);
+        assertThat(rpc.isTls()).isTrue();
+        assertThat(rpc.getCertPath()).isEqualTo("/certs/ca.pem");
+        assertThat(rpc.getSelector()).isEqualTo("/etc/flagd/flags-1.json");
+
+        FlagdOptions inProcess =
+                connection.toFlagdOptions(Config.Resolver.IN_PROCESS).build();
+        assertThat(inProcess.getResolverType()).isEqualTo(Config.Resolver.IN_PROCESS);
+        assertThat(inProcess.getPort()).isEqualTo(3);
+
+        FlagdOptions plain = new FlagdConnection("localhost", 1, 2, 3, 4, false, "/certs/ca.pem", null)
+                .toFlagdOptions(Config.Resolver.RPC)
+                .build();
+        assertThat(plain.isTls()).isFalse();
+        assertThat(plain.getCertPath()).isNull();
+        assertThat(plain.getSelector()).isNull();
+    }
+
+    @Test
+    void rejectsFileResolver() {
+        FlagdConnection connection = new FlagdConnection("localhost", 1, 2, 3, 4, false, null, null);
+
+        assertThatThrownBy(() -> connection.toEnv(Config.Resolver.FILE)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> connection.toFlagdOptions(Config.Resolver.FILE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> connection.getPort(Config.Resolver.FILE)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void evaluatesThroughFlagdProviderWithEachResolver() throws Exception {
+        try (FlagdContainer flagd = new FlagdContainer().withFlagsFromClasspath("flags.json")) {
+            flagd.start();
+
+            for (Config.Resolver resolver : new Config.Resolver[] {Config.Resolver.RPC, Config.Resolver.IN_PROCESS}) {
+                FlagdProvider provider = new FlagdProvider(
+                        flagd.getConnection().toFlagdOptions(resolver).build());
+                try {
+                    provider.initialize(new ImmutableContext());
+
+                    assertThat(provider.getBooleanEvaluation("boolean-flag", false, new ImmutableContext())
+                                    .getValue())
+                            .as("evaluation with %s", resolver)
+                            .isTrue();
+                } finally {
+                    provider.shutdown();
+                }
+            }
+        }
     }
 
     @Test
     void exportsDisabledTlsExplicitly() {
         FlagdConnection connection = new FlagdConnection("localhost", 1, 2, 3, 4, false, null, null);
 
-        assertThat(connection.toEnv(FlagdResolver.RPC))
+        assertThat(connection.toEnv(Config.Resolver.RPC))
                 .containsEntry("FLAGD_TLS", "false")
                 .doesNotContainKeys("FLAGD_SERVER_CERT_PATH", "FLAGD_SOURCE_SELECTOR");
         assertThat(connection.getEvaluationEndpoint()).isEqualTo("http://localhost:1");

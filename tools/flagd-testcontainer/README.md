@@ -13,18 +13,18 @@ A [Testcontainers](https://java.testcontainers.org/) module that runs [flagd](ht
 </dependency>
 ```
 
+The module depends on the flagd provider (`dev.openfeature.contrib.providers:flagd`), whose `Config.Resolver` and `FlagdOptions` it uses to describe connections.
+
 ## Usage
 
-Give the container at least one flag source, start it, and point your provider at the mapped ports.
+Give the container at least one flag source, start it, and point your provider at it.
 
 ```java
 try (FlagdContainer flagd = new FlagdContainer().withFlagsFromClasspath("flags.json")) {
     flagd.start();
 
-    FlagdProvider provider = new FlagdProvider(FlagdOptions.builder()
-            .host(flagd.getHost())
-            .port(flagd.getEvaluationPort())
-            .build());
+    FlagdProvider provider = new FlagdProvider(
+            flagd.getConnection().toFlagdOptions(Config.Resolver.RPC).build());
 }
 ```
 
@@ -78,7 +78,10 @@ The container is ready once flagd's `/readyz` endpoint answers on the management
 | `getConnection()` | the test host (the test JVM, a process it launches) | `getHost()` and mapped ports |
 | `getNetworkConnection()` | another container on the same Docker network | the last network alias and container ports |
 
-`toEnv(FlagdResolver)` returns the environment variables the flagd provider reads:
+For a provider created in the test JVM, `toFlagdOptions(Config.Resolver)` returns a `FlagdOptions` builder with the resolver, host, port, TLS, certificate path and selector set.
+They are always set, so `FLAGD_*` variables in the test JVM's environment don't override them, and further options can be added before `build()`.
+
+For an application in another container, `toEnv(Config.Resolver)` returns the environment variables the flagd provider reads:
 
 - `FLAGD_RESOLVER`, `FLAGD_HOST` and `FLAGD_PORT`: the evaluation port for `RPC`, the sync port for `IN_PROCESS`
 - `FLAGD_SYNC_PORT` for `IN_PROCESS`, which the provider prefers over `FLAGD_PORT`
@@ -95,7 +98,7 @@ FlagdContainer flagd = new FlagdContainer()
 
 GenericContainer<?> app = new GenericContainer<>("my-app:latest")
         .withNetwork(network)
-        .withEnv(flagd.getNetworkConnection().toEnv(FlagdResolver.IN_PROCESS))
+        .withEnv(flagd.getNetworkConnection().toEnv(Config.Resolver.IN_PROCESS))
         .dependsOn(flagd);
 ```
 
@@ -108,7 +111,7 @@ With several sources, an in-process provider can sync just one of them.
 
 ```java
 String selector = flagd.getSourceSelectors().get(1);
-flagd.getConnection().withSourceSelector(selector).toEnv(FlagdResolver.IN_PROCESS); // adds FLAGD_SOURCE_SELECTOR
+flagd.getConnection().withSourceSelector(selector).toFlagdOptions(Config.Resolver.IN_PROCESS); // sets the selector
 ```
 
 ### TLS
@@ -127,7 +130,7 @@ From the test host, `getConnection()` sets `FLAGD_SERVER_CERT_PATH` to the certi
 From another container, only you know where that container has the certificate, so add it:
 
 ```java
-flagd.getNetworkConnection().withServerCertPath("/certs/ca.pem").toEnv(FlagdResolver.RPC);
+flagd.getNetworkConnection().withServerCertPath("/certs/ca.pem").toEnv(Config.Resolver.RPC);
 ```
 
 #### Creating a test certificate and key
@@ -161,12 +164,9 @@ FlagdContainer flagd = new FlagdContainer()
         .withTls(cert, key);
 flagd.start();
 
-FlagdProvider provider = new FlagdProvider(FlagdOptions.builder()
-        .host(flagd.getHost())
-        .port(flagd.getEvaluationPort())
-        .tls(true)
-        .certPath(cert.toAbsolutePath().toString())
-        .build());
+// TLS and the certificate path come from the container
+FlagdProvider provider = new FlagdProvider(
+        flagd.getConnection().toFlagdOptions(Config.Resolver.RPC).build());
 ```
 
 ### Evaluation context
