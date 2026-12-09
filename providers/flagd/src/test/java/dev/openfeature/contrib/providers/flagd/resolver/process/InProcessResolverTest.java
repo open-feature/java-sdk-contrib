@@ -33,6 +33,7 @@ import dev.openfeature.contrib.tools.flagd.core.FlagdCore;
 import dev.openfeature.contrib.tools.flagd.core.model.FeatureFlag;
 import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.ImmutableContext;
+import dev.openfeature.sdk.ImmutableMetadata;
 import dev.openfeature.sdk.MutableContext;
 import dev.openfeature.sdk.MutableStructure;
 import dev.openfeature.sdk.ProviderEvaluation;
@@ -584,6 +585,88 @@ class InProcessResolverTest {
         var resolver = new InProcessResolver(FlagdOptions.builder().build(), (event, details, metadata) -> {});
 
         assertThat(resolver.getEvaluator()).isInstanceOf(FlagdCore.class);
+    }
+
+    @Test
+    void reportsEvaluatorFallbackAsDefault() {
+        var evaluator = Mockito.mock(Evaluator.class);
+        var ctx = new ImmutableContext();
+        var metadata = ImmutableMetadata.builder().addString("scope", "s").build();
+        when(evaluator.resolveBooleanValue("b", true, ctx)).thenReturn(fallback(true, metadata));
+        when(evaluator.resolveStringValue("s", "code", ctx)).thenReturn(fallback("code", metadata));
+        when(evaluator.resolveIntegerValue("i", 7, ctx)).thenReturn(fallback(7, metadata));
+        when(evaluator.resolveDoubleValue("d", 1.5, ctx)).thenReturn(fallback(1.5, metadata));
+        when(evaluator.resolveObjectValue("o", new Value("obj"), ctx)).thenReturn(fallback(new Value("obj"), metadata));
+        var resolver = new InProcessResolver(
+                FlagdOptions.builder().evaluator(evaluator).build(), (event, details, meta) -> {});
+
+        List<ProviderEvaluation<?>> results = List.of(
+                resolver.booleanEvaluation("b", true, ctx),
+                resolver.stringEvaluation("s", "code", ctx),
+                resolver.integerEvaluation("i", 7, ctx),
+                resolver.doubleEvaluation("d", 1.5, ctx),
+                resolver.objectEvaluation("o", new Value("obj"), ctx));
+
+        assertThat(results)
+                .extracting(result -> (Object) result.getValue())
+                .containsExactly(true, "code", 7, 1.5, new Value("obj"));
+        assertThat(results).allSatisfy(result -> {
+            assertThat(result.getReason()).isEqualTo(Reason.DEFAULT.toString());
+            assertThat(result.getVariant()).isNull();
+            assertThat(result.getErrorCode()).isNull();
+            assertThat(result.getFlagMetadata().getString("scope")).isEqualTo("s");
+        });
+    }
+
+    @Test
+    void flagdCoreWithoutDefaultVariantResolvesToCodeDefaultWithReasonDefault() throws Exception {
+        var core = new FlagdCore();
+        core.setFlags("{\"flags\":{"
+                + "\"no-default\":{\"state\":\"ENABLED\",\"variants\":{\"a\":\"A\"}},"
+                + "\"no-default-targeting\":{\"state\":\"ENABLED\",\"variants\":{\"a\":\"A\"},"
+                + "\"targeting\":{\"if\":[{\"==\":[{\"var\":\"email\"},\"x@y.z\"]},\"a\",null]}},"
+                + "\"default-targeting\":{\"state\":\"ENABLED\",\"variants\":{\"a\":\"A\",\"b\":\"B\"},"
+                + "\"defaultVariant\":\"b\","
+                + "\"targeting\":{\"if\":[{\"==\":[{\"var\":\"email\"},\"x@y.z\"]},\"a\",null]}}"
+                + "}}");
+        var resolver =
+                new InProcessResolver(FlagdOptions.builder().evaluator(core).build(), (event, details, meta) -> {});
+        var ctx = new ImmutableContext();
+
+        for (String key : List.of("no-default", "no-default-targeting")) {
+            ProviderEvaluation<String> result = resolver.stringEvaluation(key, "code-default", ctx);
+            assertThat(result.getValue()).isEqualTo("code-default");
+            assertThat(result.getVariant()).isNull();
+            assertThat(result.getReason()).isEqualTo(Reason.DEFAULT.toString());
+        }
+
+        ProviderEvaluation<String> defaultVariant = resolver.stringEvaluation("default-targeting", "code-default", ctx);
+        assertThat(defaultVariant.getValue()).isEqualTo("B");
+        assertThat(defaultVariant.getVariant()).isEqualTo("b");
+        assertThat(defaultVariant.getReason()).isEqualTo(Reason.DEFAULT.toString());
+    }
+
+    @Test
+    void passesOtherReasonsThrough() {
+        var evaluator = Mockito.mock(Evaluator.class);
+        var ctx = new ImmutableContext();
+        ProviderEvaluation<String> disabled = ProviderEvaluation.<String>builder()
+                .value("code")
+                .reason(Reason.DISABLED.toString())
+                .build();
+        when(evaluator.resolveStringValue("s", "code", ctx)).thenReturn(disabled);
+        var resolver = new InProcessResolver(
+                FlagdOptions.builder().evaluator(evaluator).build(), (event, details, meta) -> {});
+
+        assertThat(resolver.stringEvaluation("s", "code", ctx)).isSameAs(disabled);
+    }
+
+    private static <T> ProviderEvaluation<T> fallback(T value, ImmutableMetadata metadata) {
+        return ProviderEvaluation.<T>builder()
+                .value(value)
+                .reason(InProcessResolver.EVALUATOR_REASON_FALLBACK)
+                .flagMetadata(metadata)
+                .build();
     }
 
     private long currentDaemonThreadCount() {

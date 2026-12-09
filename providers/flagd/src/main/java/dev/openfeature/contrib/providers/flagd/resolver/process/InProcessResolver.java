@@ -16,6 +16,7 @@ import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.ProviderEvaluation;
 import dev.openfeature.sdk.ProviderEvent;
 import dev.openfeature.sdk.ProviderEventDetails;
+import dev.openfeature.sdk.Reason;
 import dev.openfeature.sdk.Structure;
 import dev.openfeature.sdk.Value;
 import dev.openfeature.sdk.internal.TriConsumer;
@@ -33,6 +34,11 @@ import lombok.extern.slf4j.Slf4j;
 public class InProcessResolver implements Resolver {
 
     static final String STATE_WATCHER_THREAD_NAME = "InProcessResolver.stateWatcher";
+
+    // TODO: switch to Evaluator.REASON_FALLBACK once a flagd-api release defines it.
+    /** The evaluator's reason when no variant could be determined and the caller's default applies. */
+    static final String EVALUATOR_REASON_FALLBACK = "FALLBACK";
+
     private final Storage flagStore;
     private final TriConsumer<ProviderEvent, ProviderEventDetails, Structure> onConnectionEvent;
     private final Evaluator evaluator;
@@ -153,35 +159,53 @@ public class InProcessResolver implements Resolver {
      * Resolve a boolean flag.
      */
     public ProviderEvaluation<Boolean> booleanEvaluation(String key, Boolean defaultValue, EvaluationContext ctx) {
-        return evaluator.resolveBooleanValue(key, defaultValue, ctx);
+        return toProviderReason(evaluator.resolveBooleanValue(key, defaultValue, ctx));
     }
 
     /**
      * Resolve a string flag.
      */
     public ProviderEvaluation<String> stringEvaluation(String key, String defaultValue, EvaluationContext ctx) {
-        return evaluator.resolveStringValue(key, defaultValue, ctx);
+        return toProviderReason(evaluator.resolveStringValue(key, defaultValue, ctx));
     }
 
     /**
      * Resolve a double flag.
      */
     public ProviderEvaluation<Double> doubleEvaluation(String key, Double defaultValue, EvaluationContext ctx) {
-        return evaluator.resolveDoubleValue(key, defaultValue, ctx);
+        return toProviderReason(evaluator.resolveDoubleValue(key, defaultValue, ctx));
     }
 
     /**
      * Resolve an integer flag.
      */
     public ProviderEvaluation<Integer> integerEvaluation(String key, Integer defaultValue, EvaluationContext ctx) {
-        return evaluator.resolveIntegerValue(key, defaultValue, ctx);
+        return toProviderReason(evaluator.resolveIntegerValue(key, defaultValue, ctx));
     }
 
     /**
      * Resolve an object flag.
      */
     public ProviderEvaluation<Value> objectEvaluation(String key, Value defaultValue, EvaluationContext ctx) {
-        return evaluator.resolveObjectValue(key, defaultValue, ctx);
+        return toProviderReason(evaluator.resolveObjectValue(key, defaultValue, ctx));
+    }
+
+    /**
+     * Reports the evaluator's {@code FALLBACK} reason as {@code DEFAULT}: no variant was determined and the
+     * caller's default applies, which OpenFeature calls {@code DEFAULT}. Every other result is returned as is.
+     */
+    static <T> ProviderEvaluation<T> toProviderReason(ProviderEvaluation<T> evaluation) {
+        if (evaluation == null || !EVALUATOR_REASON_FALLBACK.equals(evaluation.getReason())) {
+            return evaluation;
+        }
+        return ProviderEvaluation.<T>builder()
+                .value(evaluation.getValue())
+                .variant(evaluation.getVariant())
+                .reason(Reason.DEFAULT.toString())
+                .errorCode(evaluation.getErrorCode())
+                .errorMessage(evaluation.getErrorMessage())
+                .flagMetadata(evaluation.getFlagMetadata())
+                .build();
     }
 
     static QueueSource getQueueSource(final FlagdOptions options) {
