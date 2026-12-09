@@ -34,24 +34,25 @@
 
     <dependencies>
         <!-- Jackson alignment.
-             tools/tck brings jackson-databind 2.22.1, while flagsmith-java-client 7.4.3 pins
-             jackson-annotations and jackson-core at 2.15.2. Maven's nearest-wins then assembles
-             databind 2.22 against annotations 2.15, and the Flagsmith client's ObjectMapper dies
-             with ClassNotFoundException on com.fasterxml.jackson.annotation.JsonSerializeAs.
+             tools/tck brings jackson-databind 2.22.x, while flagsmith-java-client 8.6.0 pins
+             jackson-annotations and jackson-core at 2.18.11. Maven's nearest-wins then assembles
+             databind 2.22 against annotations and core 2.18, and the Flagsmith client's ObjectMapper
+             dies with NoClassDefFoundError on com.fasterxml.jackson.annotation.JsonSerializeAs
+             (24 of the provider's 38 unit tests error without this pin; 7.4.3, pinning 2.15.2, broke
+             the same way).
 
-             The provider's own 35 tests pass without the TCK on the classpath, so this is a
-             conflict the TCK introduces rather than a defect in the provider. Still present after
-             the TCK moved testcontainers to provided/optional, so it wants its own fix upstream:
-             shade Jackson, or stop exporting a hard databind version.
+             This is a conflict the TCK introduces rather than a defect in the provider, so it wants
+             its own fix upstream: shade Jackson, or stop exporting a hard databind version.
 
-             Aligned DOWN to the client's 2.15.2 rather than up, because jackson-annotations has no
-             2.22.1 release at all (it tracks its own version line), so aligning upward needs the
-             Jackson BOM. Compile scope, not test: the provider's own main source imports
+             Aligned DOWN to the client's 2.18.11 rather than up, because jackson-annotations has no
+             2.22.x patch releases (it tracks its own version line), so aligning upward needs the
+             Jackson BOM. Keep this in step with the client's jackson version when bumping it.
+             Compile scope, not test: the provider's own main source imports
              com.fasterxml.jackson.databind. -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.15.2</version>
+            <version>2.18.11</version>
         </dependency>
         <dependency>
             <groupId>dev.openfeature.contrib.tools</groupId>
@@ -69,7 +70,7 @@
         <dependency>
             <groupId>com.flagsmith</groupId>
             <artifactId>flagsmith-java-client</artifactId>
-            <version>8.1.1</version>
+            <version>8.6.0</version>
         </dependency>
 
         <dependency>
