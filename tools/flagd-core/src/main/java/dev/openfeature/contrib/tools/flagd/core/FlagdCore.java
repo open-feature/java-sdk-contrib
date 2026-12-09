@@ -248,9 +248,10 @@ public class FlagdCore implements Evaluator {
         Object value = flag.getVariants().get(resolvedVariant);
         if (value == null) {
             if (StringUtils.isEmpty(resolvedVariant) && StringUtils.isEmpty(flag.getDefaultVariant())) {
+                // no variant could be determined: the caller's default applies
                 return ProviderEvaluation.<T>builder()
                         .value(defaultValue)
-                        .reason(Reason.DEFAULT.toString())
+                        .reason(REASON_FALLBACK)
                         .flagMetadata(getFlagMetadata(currentFlagSetMetadata, flag))
                         .build();
             }

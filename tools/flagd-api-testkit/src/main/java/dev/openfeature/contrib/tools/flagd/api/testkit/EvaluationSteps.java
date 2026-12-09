@@ -2,6 +2,7 @@ package dev.openfeature.contrib.tools.flagd.api.testkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.openfeature.contrib.tools.flagd.api.Evaluator;
 import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.ImmutableMetadata;
 import dev.openfeature.sdk.Value;
@@ -103,10 +104,21 @@ public class EvaluationSteps {
         assertThat(actualValue).isEqualTo(EvaluatorUtils.convert(value, state.flagType));
     }
 
-    /** Asserts the evaluation reason matches the expected value. */
+    /**
+     * Asserts the evaluation reason matches the expected value.
+     *
+     * <p>The scenarios are shared with the providers, which report {@code DEFAULT} when a flag has no default
+     * variant and the caller's default applies. At the evaluator level that case is
+     * {@link Evaluator#REASON_FALLBACK}, so an expected {@code DEFAULT} for a flag without a default variant is
+     * asserted as {@code FALLBACK}.
+     */
     @Then("the reason should be {string}")
-    public void reasonEquals(String reason) {
-        assertThat(state.evaluation.getReason()).isEqualTo(reason);
+    public void reasonEquals(String reason) throws IOException {
+        String expected = reason;
+        if ("DEFAULT".equals(reason) && TestkitFlags.keysWithoutDefaultVariant().contains(state.flagKey)) {
+            expected = Evaluator.REASON_FALLBACK;
+        }
+        assertThat(state.evaluation.getReason()).isEqualTo(expected);
     }
 
     /** Asserts the resolved variant matches the expected value. */

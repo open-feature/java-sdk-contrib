@@ -4,15 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.openfeature.contrib.tools.flagd.api.Evaluator;
 import dev.openfeature.contrib.tools.flagd.api.FlagStoreException;
 import dev.openfeature.sdk.ImmutableContext;
 import dev.openfeature.sdk.ProviderEvaluation;
 import dev.openfeature.sdk.Reason;
 import dev.openfeature.sdk.Value;
+import dev.openfeature.sdk.exceptions.GeneralError;
 import dev.openfeature.sdk.exceptions.TypeMismatchError;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -252,5 +255,64 @@ class FlagdCoreTest {
                     flagdCore.resolveBooleanValue("nullMetadataFlag", false, new ImmutableContext());
             assertThat(result.getFlagMetadata()).isNotNull();
         });
+    }
+
+    private static final String REASON_FLAGS = "{\"flags\":{"
+            + "\"no-default-static\":{\"state\":\"ENABLED\",\"variants\":{\"a\":\"A\"}},"
+            + "\"null-default-static\":{\"state\":\"ENABLED\",\"variants\":{\"a\":\"A\"},"
+            + "\"defaultVariant\":null},"
+            + "\"no-default-targeting\":{\"state\":\"ENABLED\",\"variants\":{\"a\":\"A\"},"
+            + "\"targeting\":{\"if\":[{\"==\":[{\"var\":\"email\"},\"x@y.z\"]},\"a\",null]}},"
+            + "\"default-targeting\":{\"state\":\"ENABLED\",\"variants\":{\"a\":\"A\",\"b\":\"B\"},"
+            + "\"defaultVariant\":\"b\","
+            + "\"targeting\":{\"if\":[{\"==\":[{\"var\":\"email\"},\"x@y.z\"]},\"a\",null]}},"
+            + "\"unknown-variant\":{\"state\":\"ENABLED\",\"variants\":{\"a\":\"A\"},"
+            + "\"targeting\":{\"if\":[true,\"missing\",null]}}"
+            + "}}";
+
+    @ParameterizedTest
+    @CsvSource({"no-default-static", "null-default-static", "no-default-targeting"})
+    void noVariantDetermined_reportsFallbackWithCallerDefault(String key) throws FlagStoreException {
+        flagdCore.setFlags(REASON_FLAGS);
+
+        ProviderEvaluation<String> result = flagdCore.resolveStringValue(key, "code-default", new ImmutableContext());
+
+        assertThat(result.getValue()).isEqualTo("code-default");
+        assertThat(result.getVariant()).isNull();
+        assertThat(result.getReason()).isEqualTo(Evaluator.REASON_FALLBACK).isEqualTo("FALLBACK");
+        assertThat(result.getErrorCode()).isNull();
+    }
+
+    @Test
+    void noDefaultVariant_targetingMatch_reportsTargetingMatch() throws FlagStoreException {
+        flagdCore.setFlags(REASON_FLAGS);
+
+        ProviderEvaluation<String> result = flagdCore.resolveStringValue(
+                "no-default-targeting", "code-default", new ImmutableContext(Map.of("email", new Value("x@y.z"))));
+
+        assertThat(result.getValue()).isEqualTo("A");
+        assertThat(result.getVariant()).isEqualTo("a");
+        assertThat(result.getReason()).isEqualTo(Reason.TARGETING_MATCH.toString());
+    }
+
+    @Test
+    void targetingReturnsNull_withDefaultVariant_reportsDefault() throws FlagStoreException {
+        flagdCore.setFlags(REASON_FLAGS);
+
+        ProviderEvaluation<String> result =
+                flagdCore.resolveStringValue("default-targeting", "code-default", new ImmutableContext());
+
+        assertThat(result.getValue()).isEqualTo("B");
+        assertThat(result.getVariant()).isEqualTo("b");
+        assertThat(result.getReason()).isEqualTo(Reason.DEFAULT.toString());
+    }
+
+    @Test
+    void targetingReturnsUndefinedVariant_isAnError() throws FlagStoreException {
+        flagdCore.setFlags(REASON_FLAGS);
+
+        assertThatThrownBy(
+                        () -> flagdCore.resolveStringValue("unknown-variant", "code-default", new ImmutableContext()))
+                .isInstanceOf(GeneralError.class);
     }
 }

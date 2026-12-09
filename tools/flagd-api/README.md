@@ -42,6 +42,16 @@ public interface Evaluator {
 }
 ```
 
+### Reasons
+
+A successful resolution reports `STATIC`, `TARGETING_MATCH`, `DEFAULT` (targeting returned no variant, so the
+flag's default variant is used), `DISABLED`, or `FALLBACK` (`Evaluator.REASON_FALLBACK`).
+
+`FALLBACK` means no variant could be determined: the flag has no default variant, and either has no targeting or
+targeting returned no variant. There is no value; the returned value is the caller's default and the variant is
+`null`. `FALLBACK` is not an OpenFeature reason, so a provider reports it to its callers as `DEFAULT`.
+Errors (flag not found, a variant that is not defined, a type mismatch) are errors, never `FALLBACK`.
+
 ## Implementations
 
 - [flagd-core](../flagd-core) - The default implementation using JsonLogic-based targeting

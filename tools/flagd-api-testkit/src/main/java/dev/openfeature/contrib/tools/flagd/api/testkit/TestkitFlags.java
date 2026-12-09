@@ -1,8 +1,12 @@
 package dev.openfeature.contrib.tools.flagd.api.testkit;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Utility for loading the testkit's bundled flag configuration from the classpath.
@@ -32,5 +36,23 @@ public final class TestkitFlags {
             }
             return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         }
+    }
+
+    /**
+     * Returns the keys of the bundled flags that have no default variant.
+     *
+     * @return the flag keys whose {@code defaultVariant} is missing, {@code null} or empty
+     * @throws IOException if the resource cannot be read or parsed
+     */
+    static Set<String> keysWithoutDefaultVariant() throws IOException {
+        JsonNode flags = new ObjectMapper().readTree(loadFlags()).path("flags");
+        Set<String> keys = new HashSet<>();
+        flags.fields().forEachRemaining(entry -> {
+            JsonNode defaultVariant = entry.getValue().path("defaultVariant");
+            if (!defaultVariant.isTextual() || defaultVariant.asText().isEmpty()) {
+                keys.add(entry.getKey());
+            }
+        });
+        return keys;
     }
 }
