@@ -54,7 +54,7 @@ class Fractional implements PreEvaluatedArgumentsExpression {
             log.debug("Invalid arguments for fractional targeting: first argument is null");
             return null;
         } else if (isFlattened(arguments)) {
-            if (properties.getTargetingKey() == null) {
+            if (isMissing(properties.getTargetingKey())) {
                 log.debug("Missing fallback targeting key");
                 return null;
             }
@@ -69,7 +69,7 @@ class Fractional implements PreEvaluatedArgumentsExpression {
             distributions = arguments.subList(1, arguments.size());
         } else {
             // fallback to targeting key if present
-            if (properties.getTargetingKey() == null) {
+            if (isMissing(properties.getTargetingKey())) {
                 log.debug("Missing fallback targeting key");
                 return null;
             }
@@ -107,6 +107,10 @@ class Fractional implements PreEvaluatedArgumentsExpression {
 
         // find distribution
         return distributeValue(bucketBy, propertyList, (int) totalWeight, jsonPath);
+    }
+
+    private static boolean isMissing(final String targetingKey) {
+        return targetingKey == null || targetingKey.isEmpty();
     }
 
     private static Object distributeValue(
