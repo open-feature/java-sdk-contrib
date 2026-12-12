@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.tools.flagdapi-v1.0.0...dev.openfeature.contrib.tools.flagdapi-v1.0.1) (2026-12-12)
+
+
+### 🐛 Bug Fixes
+
+* **flagd-api:** publish license metadata in the released POM ([#1985](https://github.com/open-feature/java-sdk-contrib/issues/1985)) ([56bb024](https://github.com/open-feature/java-sdk-contrib/commit/56bb0245a0dff7e74a81786c0929b7ce26e4f627))
+
 ## [1.0.0](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.tools.flagdapi-v0.1.0...dev.openfeature.contrib.tools.flagdapi-v1.0.0) (2026-04-02)
 
 
