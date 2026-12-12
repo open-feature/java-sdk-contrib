@@ -22,3 +22,7 @@
 	path = tools/tck/spec
 	url = https://github.com/open-feature/spec.git
 	branch = specification/assets/provider-tck/v0.1.0
+[submodule "providers/flagsmith/test-harness"]
+	path = providers/flagsmith/test-harness
+	url = https://github.com/aepfli/flagsmith-tck-testbed.git
+	branch = v0.5.0
