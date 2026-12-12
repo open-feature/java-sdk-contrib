@@ -4,10 +4,7 @@
 [submodule "providers/flagd/test-harness"]
 	path = providers/flagd/test-harness
 	url = https://github.com/open-feature/test-harness.git
-	branch = v3.11.0
-[submodule "providers/flagd/spec"]
-	path = providers/flagd/spec
-	url = https://github.com/open-feature/spec.git
+	branch = v4.0.0-beta.2
 [submodule "providers/go-feature-flag/wasm-releases"]
 	path = providers/go-feature-flag/wasm-releases
 	url = https://github.com/go-feature-flag/wasm-releases.git
@@ -17,7 +14,7 @@
 [submodule "tools/flagd-api-testkit/test-harness"]
 	path = tools/flagd-api-testkit/test-harness
 	url = https://github.com/open-feature/test-harness.git
-	branch = v3.11.0
+	branch = v4.0.0-beta.2
 [submodule "tools/tck/spec"]
 	path = tools/tck/spec
 	url = https://github.com/open-feature/spec.git
