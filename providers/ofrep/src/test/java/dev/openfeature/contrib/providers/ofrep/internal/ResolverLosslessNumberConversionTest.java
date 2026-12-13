@@ -34,6 +34,29 @@ class ResolverLosslessNumberConversionTest {
     }
 
     @Test
+    void narrowsAtTheIntBoundaries() {
+        assertEquals(Integer.MAX_VALUE, Resolver.convertNumberIfLossless(Integer.class, 2147483647.0));
+        assertEquals(Integer.MIN_VALUE, Resolver.convertNumberIfLossless(Integer.class, -2147483648.0));
+        assertEquals(2147483648.0, Resolver.convertNumberIfLossless(Integer.class, 2147483648.0));
+        assertEquals(-2147483649.0, Resolver.convertNumberIfLossless(Integer.class, -2147483649.0));
+        assertEquals(0, Resolver.convertNumberIfLossless(Integer.class, -0.0));
+    }
+
+    @Test
+    void keepsNonFiniteDoubles() {
+        assertEquals(Double.NaN, Resolver.convertNumberIfLossless(Integer.class, Double.NaN));
+        assertEquals(
+                Double.POSITIVE_INFINITY, Resolver.convertNumberIfLossless(Integer.class, Double.POSITIVE_INFINITY));
+        assertEquals(
+                Double.NEGATIVE_INFINITY, Resolver.convertNumberIfLossless(Integer.class, Double.NEGATIVE_INFINITY));
+    }
+
+    @Test
+    void widensLongMinValueExactly() {
+        assertEquals(-0x1p63, Resolver.convertNumberIfLossless(Double.class, Long.MIN_VALUE));
+    }
+
+    @Test
     void leavesOtherTypesAlone() {
         assertEquals(1.5, Resolver.convertNumberIfLossless(Double.class, 1.5));
         assertEquals("10", Resolver.convertNumberIfLossless(Integer.class, "10"));

@@ -203,6 +203,7 @@ public class Resolver {
      * widened to a double, and an integral double (e.g. {@code 10.0}) within the int range is narrowed
      * to an integer. JSON doesn't keep the distinction, so a server can send {@code 10} for a float flag
      * or {@code 10.0} for an integer one. Anything else is returned unchanged and fails the type check.
+     * The 2^53-1 cap from flagd's numeric-coercion ADR is a backend policy and is not enforced here.
      */
     static Object convertNumberIfLossless(Class<?> type, Object value) {
         if (!(value instanceof Number) || type.isInstance(value)) {
@@ -212,6 +213,8 @@ public class Resolver {
         if (type == Double.class && (value instanceof Integer || value instanceof Long)) {
             long longValue = number.longValue();
             double doubleValue = (double) longValue;
+            // (double) Long.MAX_VALUE rounds up to 2^63 and the cast back saturates to Long.MAX_VALUE,
+            // so the round trip alone would wrongly accept it. It is the only long this affects.
             if (longValue != Long.MAX_VALUE && (long) doubleValue == longValue) {
                 return doubleValue;
             }
@@ -221,7 +224,7 @@ public class Resolver {
                 if (longValue >= Integer.MIN_VALUE && longValue <= Integer.MAX_VALUE) {
                     return (int) longValue;
                 }
-            } else if (value instanceof Double || value instanceof Float) {
+            } else if (value instanceof Double) {
                 double doubleValue = number.doubleValue();
                 if (doubleValue == Math.rint(doubleValue)
                         && doubleValue >= Integer.MIN_VALUE

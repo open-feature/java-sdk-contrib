@@ -310,6 +310,33 @@ public class OfrepProviderTest {
     }
 
     @Test
+    void testExponentValueResolvedAsInteger() {
+        mockWebServer.enqueue(new MockResponse()
+                .setBody("{\"key\":\"" + FLAG_KEY + "\",\"value\":1e2,\"reason\":\"STATIC\",\"metadata\":{}}")
+                .setResponseCode(200));
+
+        ProviderEvaluation<Integer> evaluation =
+                ofrepProvider.getIntegerEvaluation(FLAG_KEY, DEFAULT_INT_VALUE, new ImmutableContext());
+
+        assertEquals(100, evaluation.getValue());
+        assertNull(evaluation.getErrorCode());
+    }
+
+    @Test
+    void testLongNotRepresentableAsDoubleIsNotWidened() {
+        mockWebServer.enqueue(new MockResponse()
+                .setBody("{\"key\":\"" + FLAG_KEY
+                        + "\",\"value\":9007199254740993,\"reason\":\"STATIC\",\"metadata\":{}}")
+                .setResponseCode(200));
+
+        ProviderEvaluation<Double> evaluation =
+                ofrepProvider.getDoubleEvaluation(FLAG_KEY, DEFAULT_DOUBLE_VALUE, new ImmutableContext());
+
+        assertEquals(DEFAULT_DOUBLE_VALUE, evaluation.getValue());
+        assertEquals(ErrorCode.TYPE_MISMATCH, evaluation.getErrorCode());
+    }
+
+    @Test
     void testSuccessfulObjectResponse() throws JsonProcessingException {
         OfrepResponse successfulObjectResponse = new OfrepResponse();
         successfulObjectResponse.setKey(FLAG_KEY);
