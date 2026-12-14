@@ -83,7 +83,7 @@ This provider adopts the [OpenFeature Provider TCK](../../tools/tck/README.md) i
 evaluation mode: `RemoteEvaluationTckTest` (against the Edge Proxy) and `LocalEvaluationTckTest`
 (the SDK's own engine over the environment document), in `src/test/java/.../flagsmith/tck/`.
 `AbstractFlagsmithTckTest` records which capabilities are declared, which are withheld and why. The
-backend is the [Flagsmith TCK testbed](https://github.com/aepfli/flagsmith-tck-testbed).
+backend is the [Flagsmith TCK testbed](https://github.com/Flagsmith/flagsmith-tck-testbed).
 
 ```bash
 mvn -Ptck -pl providers/flagsmith -am test
@@ -101,7 +101,7 @@ API exposes), and the steps are `openfeature.tck.extensions.FlagsmithSteps`.
 
 The testbed is the `test-harness` submodule, pinned to a release tag. Its `features/` is a test
 resource under `extensions/`, and its `docker-compose.yaml` is the stack the suites start, so the
-image tag follows the submodule: tag `vX.Y.Z` runs `ghcr.io/aepfli/flagsmith-tck-testbed:X.Y.Z`.
+image tag follows the submodule: tag `vX.Y.Z` runs `ghcr.io/flagsmith/flagsmith-tck-testbed:X.Y.Z`.
 The build runs `git submodule update --init test-harness` at `initialize`. To move to a new release,
 check out its tag in the submodule and update `branch` in `.gitmodules`.
 

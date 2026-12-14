@@ -27,7 +27,7 @@ import java.util.function.Consumer;
  * mode, and {@link FlagsmithTckHarness} is what their steps need from it.
  *
  * <p>The backend, and how the four language adoptions compare against it, are documented once in
- * <a href="https://github.com/aepfli/flagsmith-tck-testbed">aepfli/flagsmith-tck-testbed</a> rather
+ * <a href="https://github.com/Flagsmith/flagsmith-tck-testbed">Flagsmith/flagsmith-tck-testbed</a> rather
  * than restated in each adoption.
  */
 abstract class AbstractFlagsmithTckTest extends ContainerizedProviderTckTest implements FlagsmithTckHarness {

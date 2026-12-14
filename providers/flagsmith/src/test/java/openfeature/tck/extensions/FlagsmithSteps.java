@@ -23,7 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
- * Steps for the Flagsmith testbed's own features ({@code features/} in aepfli/flagsmith-tck-testbed),
+ * Steps for the Flagsmith testbed's own features ({@code features/} in Flagsmith/flagsmith-tck-testbed),
  * as {@code features/STEPS.md} defines them.
  *
  * <p>The vocabulary is neutral, written for a plain Flagsmith SDK harness as much as for an
