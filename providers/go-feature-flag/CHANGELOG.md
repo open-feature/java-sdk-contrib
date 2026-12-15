@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.providers.go-feature-flag-v2.2.0...dev.openfeature.contrib.providers.go-feature-flag-v2.3.0) (2026-12-13)
+
+
+### ✨ New Features
+
+* **go-feature-flag:** Bump WASM module to 0.3.2 ([#2010](https://github.com/open-feature/java-sdk-contrib/issues/2010)) ([24383d4](https://github.com/open-feature/java-sdk-contrib/commit/24383d438d8bda38714d88fa7c6ef0c8d7b71439))
+
 ## [2.2.0](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.providers.go-feature-flag-v2.1.0...dev.openfeature.contrib.providers.go-feature-flag-v2.2.0) (2026-11-17)
 
 
