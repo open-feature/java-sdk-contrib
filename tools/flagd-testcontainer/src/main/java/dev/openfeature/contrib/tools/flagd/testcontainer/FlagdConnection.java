@@ -34,6 +34,12 @@ public final class FlagdConnection {
     /** Environment variable the flagd provider reads the flag source selector from. */
     public static final String SOURCE_SELECTOR_ENV_VAR = "FLAGD_SOURCE_SELECTOR";
 
+    /**
+     * Environment variable the flagd provider reads an offline flag file from, which turns an
+     * in-process provider into a file provider unless it is empty.
+     */
+    public static final String OFFLINE_FLAG_SOURCE_PATH_ENV_VAR = "FLAGD_OFFLINE_FLAG_SOURCE_PATH";
+
     private final String host;
     private final int evaluationPort;
     private final int managementPort;
@@ -206,10 +212,11 @@ public final class FlagdConnection {
      * @param resolver the resolver the provider should use, {@link Config.Resolver#RPC} or {@link
      *     Config.Resolver#IN_PROCESS}
      * @return {@code FLAGD_RESOLVER}, {@code FLAGD_HOST}, {@code FLAGD_PORT} and {@code FLAGD_TLS};
-     *     {@code FLAGD_SYNC_PORT} for {@link Config.Resolver#IN_PROCESS}; {@code
-     *     FLAGD_SERVER_CERT_PATH} when TLS is enabled and the path is known; {@code
-     *     FLAGD_SOURCE_SELECTOR} when a selector is set. {@code FLAGD_TLS} is set even when false,
-     *     so it overrides a value already in the application's environment.
+     *     {@code FLAGD_SYNC_PORT} and an empty {@code FLAGD_OFFLINE_FLAG_SOURCE_PATH} for {@link
+     *     Config.Resolver#IN_PROCESS}; {@code FLAGD_SERVER_CERT_PATH} when TLS is enabled and the
+     *     path is known; {@code FLAGD_SOURCE_SELECTOR} when a selector is set. {@code FLAGD_TLS} and
+     *     the empty offline path are set so they override values already in the application's
+     *     environment.
      * @throws IllegalArgumentException for {@link Config.Resolver#FILE}
      */
     public Map<String, String> toEnv(Config.Resolver resolver) {
@@ -219,6 +226,7 @@ public final class FlagdConnection {
         env.put(PORT_ENV_VAR, String.valueOf(getPort(resolver)));
         if (resolver == Config.Resolver.IN_PROCESS) {
             env.put(SYNC_PORT_ENV_VAR, String.valueOf(syncPort));
+            env.put(OFFLINE_FLAG_SOURCE_PATH_ENV_VAR, "");
         }
         env.put(TLS_ENV_VAR, String.valueOf(tls));
         if (tls && serverCertPath != null) {
@@ -239,8 +247,10 @@ public final class FlagdConnection {
      *         flagd.getConnection().toFlagdOptions(Config.Resolver.RPC).build());
      * }</pre>
      *
-     * <p>The resolver, host, port, TLS, certificate path and selector are always set, so values in
-     * the test JVM's {@code FLAGD_*} environment variables do not override them.
+     * <p>The resolver, host, port, TLS, certificate path and selector are always set, and the target
+     * URI and socket path cleared, so values in the test JVM's {@code FLAGD_*} environment variables
+     * do not override them. The provider still reads {@code FLAGD_OFFLINE_FLAG_SOURCE_PATH}, which
+     * turns an in-process provider into a file provider, so leave it unset in the test JVM.
      *
      * @param resolver the resolver the provider should use, {@link Config.Resolver#RPC} or {@link
      *     Config.Resolver#IN_PROCESS}
@@ -254,7 +264,10 @@ public final class FlagdConnection {
                 .host(host)
                 .tls(tls)
                 .certPath(tls ? serverCertPath : null)
-                .selector(sourceSelector);
+                .selector(sourceSelector)
+                // either would take priority over host and port
+                .targetUri(null)
+                .socketPath(null);
     }
 
     // an IPv6 literal must be bracketed to be a valid URL authority

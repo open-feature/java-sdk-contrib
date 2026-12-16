@@ -426,14 +426,23 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
             throw new IllegalArgumentException(
                     "flagd trims a leading or trailing '\"' from a context entry: " + key + "=" + value);
         }
-        if (key.startsWith("[") || value.endsWith("]") || endsWithWhitespace(value)) {
+        if (startsWithBracket(key) || endsWithBracket(value) || endsWithWhitespace(value)) {
             throw new IllegalArgumentException(
-                    "flagd trims a leading '[' or a trailing ']' or whitespace from a context entry: " + key + "="
+                    "flagd trims brackets at either end, and trailing whitespace, from a context entry: " + key + "="
                             + value);
         }
         if (key.contains("\r\n") || value.contains("\r\n")) {
             throw new IllegalArgumentException("flagd turns CRLF into LF in a context entry: " + key + "=" + value);
         }
+    }
+
+    // flagd trims every '[' and ']' at either end, not just the pair it serialized
+    private static boolean startsWithBracket(String key) {
+        return key.startsWith("[") || key.startsWith("]");
+    }
+
+    private static boolean endsWithBracket(String value) {
+        return value.endsWith("[") || value.endsWith("]");
     }
 
     // matches Go's unicode.IsSpace, which flagd trims with

@@ -23,6 +23,7 @@ import java.util.Map;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.SetEnvironmentVariable;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy;
@@ -53,9 +54,9 @@ class FlagdContainerConnectivityTest {
                     HttpResponse.BodyHandlers.ofString());
             assertThat(evaluation.body().replace(" ", "")).contains("\"value\":true");
 
-            String syncUrl = "https://" + connection.getHost() + ":" + connection.getSyncPort() + "/v1/flags";
-            HttpResponse<String> sync = https.send(
-                    HttpRequest.newBuilder(URI.create(syncUrl)).build(), HttpResponse.BodyHandlers.ofString());
+            URI syncUrl = url("https", connection.getHost(), connection.getSyncPort(), "/v1/flags");
+            HttpResponse<String> sync =
+                    https.send(HttpRequest.newBuilder(syncUrl).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(sync.statusCode()).isEqualTo(200);
 
             // OFREP stays plain HTTP even with TLS enabled
@@ -184,10 +185,10 @@ class FlagdContainerConnectivityTest {
 
             assertThat(connection.toEnv(Config.Resolver.IN_PROCESS)).containsEntry("FLAGD_SOURCE_SELECTOR", selector);
 
-            String syncUrl = "http://" + connection.getHost() + ":" + connection.getSyncPort() + "/v1/flags";
+            URI syncUrl = url("http", connection.getHost(), connection.getSyncPort(), "/v1/flags");
             HttpResponse<String> sync = HttpClient.newHttpClient()
                     .send(
-                            HttpRequest.newBuilder(URI.create(syncUrl))
+                            HttpRequest.newBuilder(syncUrl)
                                     .header("Flagd-Selector", connection.getSourceSelector())
                                     .build(),
                             HttpResponse.BodyHandlers.ofString());
@@ -277,6 +278,10 @@ class FlagdContainerConnectivityTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> flagd.withContextValue("say", "hi]")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> flagd.withContextValue("[say", "hi")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("say", "hi[")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextValue("]say", "hi")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flagd.withContextFromHeader("X-Tier", "tier["))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> flagd.withContextValue("say", "a=b\r\nc"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> flagd.withContextFromHeader("X-Tier", "tier "))
@@ -302,8 +307,10 @@ class FlagdContainerConnectivityTest {
 
         assertThat(connection.toEnv(Config.Resolver.IN_PROCESS))
                 .containsEntry("FLAGD_PORT", "3")
-                .containsEntry("FLAGD_SYNC_PORT", "3");
-        assertThat(connection.toEnv(Config.Resolver.RPC)).doesNotContainKey("FLAGD_SYNC_PORT");
+                .containsEntry("FLAGD_SYNC_PORT", "3")
+                .containsEntry("FLAGD_OFFLINE_FLAG_SOURCE_PATH", "");
+        assertThat(connection.toEnv(Config.Resolver.RPC))
+                .doesNotContainKeys("FLAGD_SYNC_PORT", "FLAGD_OFFLINE_FLAG_SOURCE_PATH");
     }
 
     @Test
@@ -330,6 +337,27 @@ class FlagdContainerConnectivityTest {
         assertThat(plain.isTls()).isFalse();
         assertThat(plain.getCertPath()).isNull();
         assertThat(plain.getSelector()).isNull();
+    }
+
+    // the empty offline path toEnv sets for IN_PROCESS keeps the provider from switching to FILE
+    @Test
+    @SetEnvironmentVariable(key = "FLAGD_RESOLVER", value = "in-process")
+    @SetEnvironmentVariable(key = "FLAGD_OFFLINE_FLAG_SOURCE_PATH", value = "")
+    void emptyOfflinePathKeepsProviderInProcess() {
+        assertThat(FlagdOptions.builder().build().getResolverType()).isEqualTo(Config.Resolver.IN_PROCESS);
+    }
+
+    @Test
+    @SetEnvironmentVariable(key = "FLAGD_TARGET_URI", value = "dns:///elsewhere:8013")
+    @SetEnvironmentVariable(key = "FLAGD_SOCKET_PATH", value = "/tmp/flagd.sock")
+    void ignoresInheritedDestinationsInFlagdOptions() {
+        FlagdOptions options = new FlagdConnection("flagd", 1, 2, 3, 4, false, null, null)
+                .toFlagdOptions(Config.Resolver.RPC)
+                .build();
+
+        assertThat(options.getTargetUri()).isNull();
+        assertThat(options.getSocketPath()).isNull();
+        assertThat(options.getHost()).isEqualTo("flagd");
     }
 
     @Test
@@ -372,6 +400,11 @@ class FlagdContainerConnectivityTest {
                 .containsEntry("FLAGD_TLS", "false")
                 .doesNotContainKeys("FLAGD_SERVER_CERT_PATH", "FLAGD_SOURCE_SELECTOR");
         assertThat(connection.getEvaluationEndpoint()).isEqualTo("http://localhost:1");
+    }
+
+    // built from components so an IPv6 host is bracketed
+    private static URI url(String scheme, String host, int port, String path) throws Exception {
+        return new URI(scheme, null, host, port, path, null, null);
     }
 
     private static String jsonString(String value) {

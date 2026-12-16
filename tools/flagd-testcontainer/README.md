@@ -79,15 +79,19 @@ The container is ready once flagd's `/readyz` endpoint answers on the management
 | `getNetworkConnection()` | another container on the same Docker network | the last network alias and container ports |
 
 For a provider created in the test JVM, `toFlagdOptions(Config.Resolver)` returns a `FlagdOptions` builder with the resolver, host, port, TLS, certificate path and selector set.
-They are always set, so `FLAGD_*` variables in the test JVM's environment don't override them, and further options can be added before `build()`.
+They are always set, and the target URI and socket path cleared, so `FLAGD_*` variables in the test JVM's environment don't override them, and further options can be added before `build()`.
+The provider still reads `FLAGD_OFFLINE_FLAG_SOURCE_PATH`, which turns an in-process provider into a file provider, so leave it unset in the test JVM.
 
 For an application in another container, `toEnv(Config.Resolver)` returns the environment variables the flagd provider reads:
 
 - `FLAGD_RESOLVER`, `FLAGD_HOST` and `FLAGD_PORT`: the evaluation port for `RPC`, the sync port for `IN_PROCESS`
 - `FLAGD_SYNC_PORT` for `IN_PROCESS`, which the provider prefers over `FLAGD_PORT`
+- `FLAGD_OFFLINE_FLAG_SOURCE_PATH` for `IN_PROCESS`, set empty so that an inherited value can't turn the provider into a file provider
 - `FLAGD_TLS`, set to `true` or `false` so that it overrides any value already in the application's environment
 - `FLAGD_SERVER_CERT_PATH` when TLS is enabled and the path is known
 - `FLAGD_SOURCE_SELECTOR` when a selector is set
+
+`FLAGD_TARGET_URI` and `FLAGD_SOCKET_PATH` take priority over host and port, and can't be cleared with an empty value, so don't set them in the application container.
 
 ```java
 Network network = Network.newNetwork();
@@ -181,8 +185,8 @@ new FlagdContainer()
 Values are encoded so that flagd receives them unchanged, including commas, quotes and line breaks.
 flagd cannot take some entries, so these are rejected with an `IllegalArgumentException`:
 
-- a key or header that contains `=` or starts with `[`
-- a value that ends with whitespace or `]`
+- a key or header that contains `=` or starts with `[` or `]`
+- a value that ends with whitespace, `[` or `]`
 - a value with no `=` in it whose key starts with `"`, or which itself ends with `"`
 - an entry containing a CRLF line break
 

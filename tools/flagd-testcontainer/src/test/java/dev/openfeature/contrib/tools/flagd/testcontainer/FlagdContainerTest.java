@@ -110,7 +110,7 @@ class FlagdContainerTest {
     }
 
     @Test
-    void exposesAllServicePorts() {
+    void exposesAllServicePorts() throws Exception {
         try (FlagdContainer flagd = new FlagdContainer().withFlagsFromClasspath("flags.json")) {
             flagd.start();
 
@@ -118,7 +118,9 @@ class FlagdContainerTest {
             assertThat(flagd.getManagementPort()).isPositive();
             assertThat(flagd.getSyncPort()).isPositive();
             assertThat(flagd.getOfrepPort()).isPositive();
-            assertThat(flagd.getOfrepEndpoint()).isEqualTo("http://" + flagd.getHost() + ":" + flagd.getOfrepPort());
+            assertThat(flagd.getOfrepEndpoint())
+                    .isEqualTo(
+                            new URI("http", null, flagd.getHost(), flagd.getOfrepPort(), null, null, null).toString());
         }
     }
 
