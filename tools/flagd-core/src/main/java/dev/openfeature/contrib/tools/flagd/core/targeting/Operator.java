@@ -4,7 +4,6 @@ import dev.openfeature.sdk.EvaluationContext;
 import io.github.jamsesso.jsonlogic.JsonLogic;
 import io.github.jamsesso.jsonlogic.JsonLogicException;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.Map;
 import lombok.Getter;
 
@@ -52,19 +51,8 @@ public class Operator {
      */
     public Object apply(final String flagKey, final String targetingRule, final EvaluationContext ctx)
             throws TargetingRuleException {
-        final Map<String, Object> flagdProperties = new HashMap<>();
-        flagdProperties.put(FLAG_KEY, flagKey);
-
         long unixTimestamp = Instant.now().getEpochSecond();
-        flagdProperties.put(TIME_STAMP, unixTimestamp);
-
-        final Map<String, Object> targetingCtxData = ctx.asObjectMap();
-
-        // asObjectMap() does not provide explicitly set targeting key (ex:- new
-        // ImmutableContext("TargetingKey") ).
-        // Hence, we add this explicitly here for targeting rule processing.
-        targetingCtxData.put(TARGET_KEY, ctx.getTargetingKey());
-        targetingCtxData.put(FLAGD_PROPS_KEY, flagdProperties);
+        final Map<String, Object> targetingCtxData = new EvaluationContextMap(ctx, flagKey, unixTimestamp);
 
         try {
             return jsonLogicHandler.apply(targetingRule, targetingCtxData);
