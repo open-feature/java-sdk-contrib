@@ -2,6 +2,7 @@ package dev.openfeature.contrib.tools.tck;
 
 import dev.openfeature.sdk.providers.memory.Flag;
 import dev.openfeature.sdk.providers.memory.InMemoryProvider;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -48,6 +49,9 @@ final class InProcessBackendControl implements InProcessControl {
      *
      * @return a configured, uninitialised in-memory provider
      */
+    @SuppressFBWarnings(
+            value = {"EI_EXPOSE_REP"},
+            justification = "The provider is handed to the harness by design; this control keeps it to mutate flags")
     public InMemoryProvider createProvider() {
         changingVariant = changingBaseline.getDefaultVariant();
         current = new InMemoryProvider(new HashMap<>(baseline));
