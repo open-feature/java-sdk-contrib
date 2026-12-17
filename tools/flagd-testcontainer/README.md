@@ -80,7 +80,7 @@ The container is ready once flagd's `/readyz` endpoint answers on the management
 
 For a provider created in the test JVM, `toFlagdOptions(Config.Resolver)` returns a `FlagdOptions` builder with the resolver, host, port, TLS, certificate path and selector set.
 They are always set, and the target URI and socket path cleared, so `FLAGD_*` variables in the test JVM's environment don't override them, and further options can be added before `build()`.
-The provider still reads `FLAGD_OFFLINE_FLAG_SOURCE_PATH`, which turns an in-process provider into a file provider, so leave it unset in the test JVM.
+The provider still reads `FLAGD_OFFLINE_FLAG_SOURCE_PATH`, which would silently turn an in-process provider into a file provider, so `toFlagdOptions(Config.Resolver.IN_PROCESS)` throws an `IllegalStateException` when it is set in the test JVM.
 
 For an application in another container, `toEnv(Config.Resolver)` returns the environment variables the flagd provider reads:
 

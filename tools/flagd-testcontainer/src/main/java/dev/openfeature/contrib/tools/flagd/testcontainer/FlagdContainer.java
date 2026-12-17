@@ -180,9 +180,9 @@ public class FlagdContainer extends GenericContainer<FlagdContainer> {
      * @param contextKey the context key its value is stored under
      * @return this container
      * @throws IllegalArgumentException if flagd cannot receive the pair intact: the first argument
-     *     contains {@code =} or starts with {@code [}, the second ends with whitespace or {@code ]},
-     *     either contains a CRLF, or the second contains no {@code =} and the first starts or the
-     *     second ends with {@code "}
+     *     contains {@code =} or starts with {@code [} or {@code ]}, the second ends with whitespace,
+     *     {@code [} or {@code ]}, either contains a CRLF, or the second contains no {@code =} and the
+     *     first starts or the second ends with {@code "}
      */
     public FlagdContainer withContextFromHeader(String header, String contextKey) {
         checkMapEntry(header, contextKey);

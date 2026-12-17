@@ -348,6 +348,19 @@ class FlagdContainerConnectivityTest {
     }
 
     @Test
+    @SetEnvironmentVariable(key = "FLAGD_OFFLINE_FLAG_SOURCE_PATH", value = "/flags.json")
+    void rejectsInheritedOfflinePathForInProcessOptions() {
+        FlagdConnection connection = new FlagdConnection("flagd", 1, 2, 3, 4, false, null, null);
+
+        assertThatThrownBy(() -> connection.toFlagdOptions(Config.Resolver.IN_PROCESS))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("FLAGD_OFFLINE_FLAG_SOURCE_PATH");
+        // the provider only switches an in-process resolver, so RPC is unaffected
+        assertThat(connection.toFlagdOptions(Config.Resolver.RPC).build().getResolverType())
+                .isEqualTo(Config.Resolver.RPC);
+    }
+
+    @Test
     @SetEnvironmentVariable(key = "FLAGD_TARGET_URI", value = "dns:///elsewhere:8013")
     @SetEnvironmentVariable(key = "FLAGD_SOCKET_PATH", value = "/tmp/flagd.sock")
     void ignoresInheritedDestinationsInFlagdOptions() {

@@ -250,14 +250,23 @@ public final class FlagdConnection {
      * <p>The resolver, host, port, TLS, certificate path and selector are always set, and the target
      * URI and socket path cleared, so values in the test JVM's {@code FLAGD_*} environment variables
      * do not override them. The provider still reads {@code FLAGD_OFFLINE_FLAG_SOURCE_PATH}, which
-     * turns an in-process provider into a file provider, so leave it unset in the test JVM.
+     * would silently turn an in-process provider into a file provider, so for {@link
+     * Config.Resolver#IN_PROCESS} it must be unset or empty in the test JVM.
      *
      * @param resolver the resolver the provider should use, {@link Config.Resolver#RPC} or {@link
      *     Config.Resolver#IN_PROCESS}
      * @return a builder with the connection options set
      * @throws IllegalArgumentException for {@link Config.Resolver#FILE}
+     * @throws IllegalStateException for {@link Config.Resolver#IN_PROCESS} when {@code
+     *     FLAGD_OFFLINE_FLAG_SOURCE_PATH} is set in the test JVM's environment
      */
     public FlagdOptions.FlagdOptionsBuilder toFlagdOptions(Config.Resolver resolver) {
+        // the provider's builder reads this whenever no offline path is set, so it can't be cleared here
+        String offlinePath = System.getenv(OFFLINE_FLAG_SOURCE_PATH_ENV_VAR);
+        if (resolver == Config.Resolver.IN_PROCESS && offlinePath != null && !offlinePath.isEmpty()) {
+            throw new IllegalStateException(OFFLINE_FLAG_SOURCE_PATH_ENV_VAR
+                    + " is set, which would turn the in-process provider into a file provider: " + offlinePath);
+        }
         return FlagdOptions.builder()
                 .port(getPort(resolver))
                 .resolverType(resolver)
