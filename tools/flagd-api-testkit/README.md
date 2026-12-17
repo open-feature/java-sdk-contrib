@@ -13,11 +13,11 @@ A testkit for verifying implementations of the
 | `EvaluatorState` | Shared Cucumber scenario state — PicoContainer DI (internal) |
 | `EvaluationSteps` | `Given`/`When`/`Then` steps for flag evaluation (internal) |
 | `ContextSteps` | Steps for building up evaluation context (internal) |
-| `TestkitFlags` | Loads the bundled flag configuration JSON from the classpath |
+| `TestkitFlags` | Loads a feature file's bundled flag configuration from the classpath |
 | `features/*.feature` | Gherkin scenarios bundled in the JAR |
-| `flags/testkit-flags.json` | Flag configuration bundled in the JAR |
+| `flags/*.json` | Flag configurations bundled in the JAR, one per feature file that needs its own |
 
-The Gherkin features and flag configuration are sourced from the
+The Gherkin features and flag configurations are sourced from the
 [open-feature/test-harness](https://github.com/open-feature/test-harness) repository
 (`evaluator/` subdirectory) via a git submodule and are **packaged into the release JAR**
 at build time. Consumers do not need a submodule of their own.
