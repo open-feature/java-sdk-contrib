@@ -1,5 +1,6 @@
 package dev.openfeature.contrib;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,6 +37,8 @@ import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class OfrepProviderTest {
 
@@ -638,5 +641,56 @@ public class OfrepProviderTest {
         assertTrue(exceptionNullConnectTimeout.getMessage().contains("Connect timeout must be a positive duration"));
         assertTrue(exceptionNullProxySelector.getMessage().contains("ProxySelector cannot be null"));
         assertTrue(exceptionNullExecutor.getMessage().contains("Executor cannot be null"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "http://flagd:8016",
+                "http://flagd.default.svc:8016",
+                "http://flagd.default.svc.cluster.local:8016",
+                "https://flagd.default.svc.cluster.local",
+                "http://flagd.internal:8016/",
+                "http://localhost:8016",
+                "http://127.0.0.1:8016",
+                "http://[::1]:8016",
+                "https://flags.example.com/ofrep",
+                "HTTPS://flags.example.com"
+            })
+    void acceptsValidBaseUrls(String baseUrl) {
+        OfrepProviderOptions options = OfrepProviderOptions.builder()
+                .baseUrl(baseUrl)
+                .executor(executor)
+                .build();
+
+        assertDoesNotThrow(() -> OfrepProvider.constructProvider(options));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "",
+                "invalid-url",
+                "flagd.default.svc:8016",
+                "/ofrep",
+                "ftp://flagd:8016",
+                "file:///tmp/flags",
+                "mailto:flags@example.com",
+                "http://",
+                "http:///ofrep",
+                "http://flag d:8016",
+                "http://flagd:port",
+                "http://flagd:65536",
+                "http://flagd_1:8016"
+            })
+    void rejectsInvalidBaseUrls(String baseUrl) {
+        OfrepProviderOptions options = OfrepProviderOptions.builder()
+                .baseUrl(baseUrl)
+                .executor(executor)
+                .build();
+
+        Exception exception =
+                assertThrows(IllegalArgumentException.class, () -> OfrepProvider.constructProvider(options));
+        assertEquals("Invalid base URL: " + baseUrl, exception.getMessage());
     }
 }
