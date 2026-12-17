@@ -18,6 +18,7 @@ import dev.openfeature.sdk.Reason;
 import dev.openfeature.sdk.Value;
 import dev.openfeature.sdk.exceptions.FatalError;
 import dev.openfeature.sdk.exceptions.GeneralError;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -130,6 +131,52 @@ class ProviderInProcessEvaluationTest extends AbstractGoFeatureFlagProviderTest 
                         "Flag value string_key had unexpected type class java.lang.String, expected class java.lang.Boolean.")
                 .build();
         assertEquals(want, got);
+    }
+
+    @DisplayName("Should answer an engine failure from the relay proxy by default")
+    @SneakyThrows
+    @Test
+    void shouldAnswerAnEngineFailureFromTheRelayProxyByDefault() {
+        try (val s = new MockWebServer()) {
+            val mock = new GoffApiMock(GoffApiMock.MockMode.MISCONFIGURED_FLAGS);
+            s.setDispatcher(mock.dispatcher);
+            GoFeatureFlagProvider provider = new GoFeatureFlagProvider(GoFeatureFlagProviderOptions.builder()
+                    .endpoint(s.url("").toString())
+                    .evaluationType(EvaluationType.IN_PROCESS)
+                    .build());
+            OpenFeatureAPI.getInstance().setProviderAndWait(testName, provider);
+            val client = OpenFeatureAPI.getInstance().getClient(testName);
+
+            val got = client.getBooleanDetails("flag-with-a-broken-query", false, TestUtils.defaultEvaluationContext);
+
+            assertEquals(true, got.getValue());
+            assertNull(got.getErrorCode());
+            assertEquals(List.of("flag-with-a-broken-query"), mock.getEvaluatedFlagKeys());
+        }
+    }
+
+    @DisplayName("Should return the default value and the engine error when the remote fallback is disabled")
+    @SneakyThrows
+    @Test
+    void shouldReturnTheDefaultValueAndTheEngineErrorWhenTheRemoteFallbackIsDisabled() {
+        try (val s = new MockWebServer()) {
+            val mock = new GoffApiMock(GoffApiMock.MockMode.MISCONFIGURED_FLAGS);
+            s.setDispatcher(mock.dispatcher);
+            GoFeatureFlagProvider provider = new GoFeatureFlagProvider(GoFeatureFlagProviderOptions.builder()
+                    .endpoint(s.url("").toString())
+                    .evaluationType(EvaluationType.IN_PROCESS)
+                    .disableRemoteFallback(true)
+                    .build());
+            OpenFeatureAPI.getInstance().setProviderAndWait(testName, provider);
+            val client = OpenFeatureAPI.getInstance().getClient(testName);
+
+            val got = client.getBooleanDetails("flag-with-a-broken-query", false, TestUtils.defaultEvaluationContext);
+
+            assertEquals(false, got.getValue());
+            assertEquals(Reason.ERROR.name(), got.getReason());
+            assertEquals(ErrorCode.GENERAL, got.getErrorCode());
+            assertEquals(List.of(), mock.getEvaluatedFlagKeys(), "the relay proxy was asked anyway");
+        }
     }
 
     @DisplayName("Should resolve a valid boolean flag with TARGETING MATCH reason")
