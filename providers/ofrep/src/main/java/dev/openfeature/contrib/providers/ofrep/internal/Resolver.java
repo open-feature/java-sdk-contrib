@@ -65,7 +65,7 @@ public class Resolver {
 
             switch (responseStatus) {
                 case HttpURLConnection.HTTP_OK:
-                    return handleResolved(key, defaultValue, type, responseBody, immutableMetadata);
+                    return handleResolved(defaultValue, type, responseBody, immutableMetadata);
                 case HttpURLConnection.HTTP_UNAUTHORIZED:
                 case HttpURLConnection.HTTP_FORBIDDEN:
                     return handleGeneralError(
@@ -167,15 +167,17 @@ public class Resolver {
     }
 
     private <T> ProviderEvaluation<T> handleResolved(
-            String key, T defaultValue, Class<T> type, OfrepResponse response, ImmutableMetadata metadata) {
+            T defaultValue, Class<T> type, OfrepResponse response, ImmutableMetadata metadata) {
 
         Object responseValue = response.getValue();
 
+        // No value: OFREP's codeDefaultFlag (e.g. a disabled flag), so the
+        // code default is used, with the reason and variant of the response.
         if (responseValue == null) {
             return ProviderEvaluation.<T>builder()
                     .value(defaultValue)
-                    .errorCode(ErrorCode.FLAG_NOT_FOUND)
-                    .errorMessage("No value returned for flag: " + key)
+                    .reason(response.getReason())
+                    .variant(response.getVariant())
                     .flagMetadata(metadata)
                     .build();
         }
