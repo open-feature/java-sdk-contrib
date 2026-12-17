@@ -1,0 +1,71 @@
+{
+  "$schema": "https://flagd.dev/schema/v0/flags.json",
+  "flags": {
+    "env-flag": {
+      "state": "ENABLED",
+      "variants": {
+        "on": true,
+        "off": false
+      },
+      "defaultVariant": "off",
+      "targeting": {
+        "if": [
+          {
+            "==": [
+              {
+                "var": "env"
+              },
+              "test"
+            ]
+          },
+          "on",
+          "off"
+        ]
+      }
+    },
+    "tier-flag": {
+      "state": "ENABLED",
+      "variants": {
+        "on": true,
+        "off": false
+      },
+      "defaultVariant": "off",
+      "targeting": {
+        "if": [
+          {
+            "==": [
+              {
+                "var": "tier"
+              },
+              "gold"
+            ]
+          },
+          "on",
+          "off"
+        ]
+      }
+    },
+    "list-flag": {
+      "state": "ENABLED",
+      "variants": {
+        "on": true,
+        "off": false
+      },
+      "defaultVariant": "off",
+      "targeting": {
+        "if": [
+          {
+            "==": [
+              {
+                "var": "list"
+              },
+              "a,b"
+            ]
+          },
+          "on",
+          "off"
+        ]
+      }
+    }
+  }
+}
