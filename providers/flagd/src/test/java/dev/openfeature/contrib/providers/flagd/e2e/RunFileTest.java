@@ -39,7 +39,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
     "fractional-v2",
     "deprecated",
     // reads 2^53-1 via 32-bit getInteger; Long scenarios: open-feature/flagd-testbed#379
-    "large-integers"
+    "large-integers",
+    // event-payload steps for these are not bound yet
+    "metadata-change",
+    "change-event-excludes-unchanged"
 })
 @Testcontainers
 public class RunFileTest {
