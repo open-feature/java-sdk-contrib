@@ -35,8 +35,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
     "fractional-v2",
     "deprecated",
     "large-integers",
-    // flagd v0.19.0 in the v3.12.0 harness image does not support resolve yet
-    "resolve",
     // event-payload steps for these are not bound yet
     "metadata-change",
     "change-event-excludes-unchanged"
