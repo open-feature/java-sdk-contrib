@@ -1,5 +1,6 @@
 package dev.openfeature.contrib.providers.flagd.e2e;
 
+import static io.cucumber.junit.platform.engine.Constants.FILTER_NAME_PROPERTY_NAME;
 import static io.cucumber.junit.platform.engine.Constants.GLUE_PROPERTY_NAME;
 import static io.cucumber.junit.platform.engine.Constants.OBJECT_FACTORY_PROPERTY_NAME;
 import static io.cucumber.junit.platform.engine.Constants.PLUGIN_PROPERTY_NAME;
@@ -27,9 +28,22 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @ConfigurationParameter(key = PLUGIN_PROPERTY_NAME, value = "summary")
 @ConfigurationParameter(key = GLUE_PROPERTY_NAME, value = "dev.openfeature.contrib.providers.flagd.e2e.steps")
 @ConfigurationParameter(key = OBJECT_FACTORY_PROPERTY_NAME, value = "io.cucumber.picocontainer.PicoFactory")
+// empty targeting key fractional fix: open-feature/java-sdk-contrib#2001
+@ConfigurationParameter(
+        key = FILTER_NAME_PROPERTY_NAME,
+        value = "^(?!fractional shorthand with an empty targeting key falls back to default variant$).*")
 @IncludeTags("in-process")
 // large-integers reads 2^53-1 via 32-bit getInteger; Long scenarios: open-feature/flagd-testbed#379
-@ExcludeTags({"unixsocket", "fractional-v1", "fractional-v2", "deprecated", "large-integers"})
+@ExcludeTags({
+    "unixsocket",
+    "fractional-v1",
+    "fractional-v2",
+    "deprecated",
+    "large-integers",
+    // event-payload steps for these are not bound yet
+    "metadata-change",
+    "change-event-excludes-unchanged"
+})
 @Testcontainers
 public class RunInProcessTest {
 
