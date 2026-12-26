@@ -6,11 +6,12 @@ import dev.openfeature.sdk.FeatureProvider;
 import dev.openfeature.sdk.Metadata;
 import dev.openfeature.sdk.ProviderEvaluation;
 import dev.openfeature.sdk.Value;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.validator.routines.UrlValidator;
 
 /**
  * OpenFeature provider for OFREP.
@@ -132,8 +133,26 @@ public final class OfrepProvider implements FeatureProvider {
         return ofrepResolver.resolveObject(key, defaultValue, ctx);
     }
 
+    /**
+     * Checks that the URL is an absolute http(s) URL with a host. The host is not checked against
+     * the list of public top-level domains, so names such as {@code flagd.default.svc} or
+     * {@code flagd.default.svc.cluster.local} are accepted.
+     */
     private static boolean isValidUrl(String url) {
-        UrlValidator validator = new UrlValidator(new String[] {"http", "https"}, UrlValidator.ALLOW_LOCAL_URLS);
-        return validator.isValid(url);
+        if (url == null) {
+            return false;
+        }
+        URI uri;
+        try {
+            uri = new URI(url);
+        } catch (URISyntaxException e) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            return false;
+        }
+        // getHost() is null when the authority is missing or is not a valid host and port.
+        return uri.getHost() != null && uri.getPort() <= 65535;
     }
 }
