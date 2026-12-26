@@ -72,7 +72,10 @@ public class InProcessEvaluator implements IEvaluator {
     private final AtomicInteger consecutiveRefreshFailures = new AtomicInteger();
     /** true between the announcement of a stale configuration and the announcement of its end. */
     private final AtomicBoolean staleAnnounced = new AtomicBoolean();
-    /** Builds the evaluator a failed local evaluation falls back to. */
+    /**
+     * Evaluator a failed local evaluation falls back to, null when the remote fallback is disabled
+     * so that no client to the relay proxy is built for it.
+     */
     private final IEvaluator fallbackEvaluator;
 
     private static final class EvaluatorState {
@@ -130,7 +133,7 @@ public class InProcessEvaluator implements IEvaluator {
         this.api = api;
         this.options = options;
         this.emitter = emitter;
-        this.fallbackEvaluator = new RemoteEvaluator(options, emitter);
+        this.fallbackEvaluator = options.isDisableRemoteFallback() ? null : new RemoteEvaluator(options, emitter);
         this.state = EvaluatorState.notLoaded();
         this.evaluationPool = new WasmEvaluatorPool(options.getWasmEvaluatorPoolSize());
     }
@@ -182,7 +185,9 @@ public class InProcessEvaluator implements IEvaluator {
         if (this.evaluationPool.isClosed()) {
             this.evaluationPool = new WasmEvaluatorPool(options.getWasmEvaluatorPoolSize());
         }
-        this.fallbackEvaluator.initialize(ctx);
+        if (this.fallbackEvaluator != null) {
+            this.fallbackEvaluator.initialize(ctx);
+        }
 
         // an empty response means the configuration has not been modified, so the state we already
         // hold is still current and must not be overwritten.
@@ -204,7 +209,9 @@ public class InProcessEvaluator implements IEvaluator {
     @Override
     public void shutdown() {
         stopPolling();
-        this.fallbackEvaluator.shutdown();
+        if (this.fallbackEvaluator != null) {
+            this.fallbackEvaluator.shutdown();
+        }
         this.evaluationPool.close();
     }
 
@@ -238,7 +245,8 @@ public class InProcessEvaluator implements IEvaluator {
      * structure expected by the OpenFeature SDK.
      *
      * <p>When the engine reports a failure that points at this provider rather than at the flag, the
-     * relay proxy is asked instead and its answer is the one the caller receives.</p>
+     * relay proxy is asked instead and its answer is the one the caller receives, unless the remote
+     * fallback is disabled, in which case the engine's error is the answer.</p>
      *
      * @param key            - name of the flag
      * @param defaultValue   - default value provided by the caller
@@ -258,7 +266,7 @@ public class InProcessEvaluator implements IEvaluator {
         // the raw code the engine emitted, read before toProviderEvaluation maps it onto the SDK
         // enumeration, where GO Feature Flag's own codes are folded into GENERAL and stop being
         // distinguishable from an engine failure.
-        if (FALLBACK_TRIGGERS.contains(response.getErrorCode())) {
+        if (this.fallbackEvaluator != null && FALLBACK_TRIGGERS.contains(response.getErrorCode())) {
             log.warn(
                     "the engine could not evaluate flag {} ({}: {}), asking the relay proxy instead",
                     key,
