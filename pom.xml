@@ -49,6 +49,7 @@
         <module>providers/ofrep</module>
         <module>providers/gcp</module>
         <module>tools/flagd-http-connector</module>
+        <module>tools/flagd-testcontainer</module>
     </modules>
 
     <scm>

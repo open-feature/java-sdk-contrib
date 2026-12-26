@@ -15,6 +15,20 @@
       ],
       "depNameTemplate": "open-feature/test-harness",
       "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "flagd image used by the flagd-testcontainer module",
+      "managerFilePatterns": [
+        "/^tools/flagd-testcontainer/README\\.md$/",
+        "/^tools/flagd-testcontainer/src/main/java/.+/FlagdContainer\\.java$/"
+      ],
+      "matchStrings": [
+        "DEFAULT_TAG = \"(?<currentValue>[^\"]+)\"",
+        "ghcr\\.io\\/open-feature\\/flagd:(?<currentValue>v\\d[^\\s\"`;}]*)"
+      ],
+      "depNameTemplate": "ghcr.io/open-feature/flagd",
+      "datasourceTemplate": "docker"
     }
   ],
   "ignoreDeps": [

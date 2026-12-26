@@ -29,6 +29,12 @@
         <Bug pattern="SKIPPED_CLASS_TOO_BIG"/>
     </Match>
 
+    <!-- Suppress: EQ_DOESNT_OVERRIDE_EQUALS in FlagdContainer; GenericContainer equality is by identity -->
+    <Match>
+        <Class name="dev.openfeature.contrib.tools.flagd.testcontainer.FlagdContainer"/>
+        <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS"/>
+    </Match>
+
     <!-- All bugs in test classes, except for JUnit-specific bugs -->
     <Match>
         <Class name="~.*\.*Test" />
