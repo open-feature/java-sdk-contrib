@@ -107,6 +107,22 @@ class FractionalTest {
     }
 
     @Test
+    void emptyTargetingKeyReturnsNull() throws JsonLogicEvaluationException {
+        // an empty targeting key is treated like a missing one, so the flag falls back to its default variant
+        Fractional fractional = new Fractional();
+
+        Map<String, Object> data = new HashMap<>();
+        data.put(TARGET_KEY, "");
+        Map<String, String> flagdProperties = new HashMap<>();
+        flagdProperties.put(FLAG_KEY, "flagA");
+        data.put(FLAGD_PROPS_KEY, flagdProperties);
+
+        assertNull(fractional.evaluate(List.of(List.of("one", 50), List.of("two", 50)), data, "path"));
+        // single entry shorthand, which json-logic flattens
+        assertNull(fractional.evaluate(List.of("one", 1), data, "path"));
+    }
+
+    @Test
     void singleEntryFractionalWithNonStringVariant() throws JsonLogicEvaluationException {
         // simulates pre-evaluation flattening of [[100, 1]] -> [100, 1]
         Fractional fractional = new Fractional();
