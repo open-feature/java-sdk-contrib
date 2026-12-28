@@ -3,6 +3,17 @@
 ## [0.15.1](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.providers.flagd-v0.15.0...dev.openfeature.contrib.providers.flagd-v0.15.1) (2026-12-28)
 
 
+### `resolve` targeting operator
+
+This release adds support for `resolve`, a terminal targeting operator: wherever a rule would return a variant name, it can return `resolve` instead, ending evaluation with that variant plus a custom reason and metadata ([ADR](https://github.com/open-feature/flagd/blob/main/docs/architecture-decisions/targeting-variant-metadata.md)).
+
+Currently every rule-driven result reports `TARGETING_MATCH`, so consumers can't tell which branch of a rule fired, or why. With `resolve`, each branch can say so, e.g. reason `BETA_TESTER` with `details: "internal beta list"`.
+
+> [!IMPORTANT]
+> Upgrade flagd and all in-process providers before using `resolve` in flag configurations. Older versions don't support it, and fail to evaluate flags that use it.
+
+See [flagd/#2090](https://github.com/open-feature/flagd/issues/2090) for the supported versions.
+
 ### 🐛 Bug Fixes
 
 * **flagd:** make FlagdThreadFactory final for SpotBugs 4.10 ([#1899](https://github.com/open-feature/java-sdk-contrib/issues/1899)) ([a91a790](https://github.com/open-feature/java-sdk-contrib/commit/a91a79075f056fac2c1387607ba7935e8314631d))
