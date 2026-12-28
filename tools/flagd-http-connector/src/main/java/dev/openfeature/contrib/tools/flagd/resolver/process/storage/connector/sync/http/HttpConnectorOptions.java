@@ -21,7 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "builder validations")
 @Slf4j
 @Getter
-public class HttpConnectorOptions {
+public final class HttpConnectorOptions {
 
     @Builder.Default
     private Integer pollIntervalSeconds = 60;
