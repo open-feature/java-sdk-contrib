@@ -69,8 +69,6 @@
             --add-opens java.base/java.util=ALL-UNNAMED
             --add-opens java.base/java.lang=ALL-UNNAMED
         </surefireArgLine>
-        <!-- whether the `tck` profile fails on a failing conformance scenario; a provider overrides it -->
-        <tck.testFailureIgnore>false</tck.testFailureIgnore>
         <!-- this will throw an error if we use APIs not available in the specified version -->
         <maven.compiler.release>11</maven.compiler.release>
         <!-- lombok; JDK 23+ disables annotation processing by default -->
@@ -645,7 +643,7 @@
 
             Only providers/*/tck classes run, so the rest of the reactor contributes no tests;
             the pattern names providers/ so the TCK module's own package is not matched.
-            A provider sets tck.testFailureIgnore to true to report its failures without failing.
+            A failing run fails the build; there is no property to turn that off.
         -->
         <profile>
             <id>tck</id>
@@ -661,7 +659,8 @@
                             <excludes combine.self="override">
                                 <exclude>**/*$*</exclude>
                             </excludes>
-                            <testFailureIgnore>${tck.testFailureIgnore}</testFailureIgnore>
+                            <!-- stated, so that -Dmaven.test.failure.ignore does not apply either -->
+                            <testFailureIgnore>false</testFailureIgnore>
                         </configuration>
                     </plugin>
                 </plugins>

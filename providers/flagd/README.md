@@ -384,8 +384,7 @@ submodule; it needs no backend and runs in the default build. The root pom keeps
 **CI runs them twice.** The `main` matrix activates `e2e` on every leg, and `e2e-only` on the JDK 11,
 JRE 11 and JRE 25 legs, so the three suites run there as flagd's e2e tests, behind the required
 `CI Gate` check: a failure there is a regression. The `Provider TCK` job runs every provider's adoption
-on JDK 21 as well; flagd does not set `tck.testFailureIgnore`, so it fails there too. Set it to `true`
-in this module's pom, or pass `-Dtck.testFailureIgnore=true`, to report failures without failing.
+on JDK 21 as well, and fails there too.
 
 On `flagd-testbed` v4.0.0-beta.5 the suites execute 383 scenarios over gRPC (RPC), 391
 in-process and 363 from a file, and all of them pass. The rest of the 520 each suite discovers is

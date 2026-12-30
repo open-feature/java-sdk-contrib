@@ -26,11 +26,6 @@
             xml extra-file in release-please-config.json).
         -->
         <tck.version>0.1.1</tck.version>
-        <!--
-            Fail the root pom's `tck` profile on a failing scenario (the root default). Set true
-            to report the known failures without failing the build.
-        -->
-        <tck.testFailureIgnore>false</tck.testFailureIgnore>
     </properties>
 
     <name>flagd</name>
