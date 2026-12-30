@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +44,13 @@ import org.junit.platform.launcher.core.LauncherFactory;
 class RunVerdictTest {
 
     private static final String RESOLVE_VALUES = "Resolve values";
+
+    private static final String[] PARALLEL = {
+        Constants.PARALLEL_EXECUTION_ENABLED_PROPERTY_NAME, "true",
+        Constants.PARALLEL_CONFIG_STRATEGY_PROPERTY_NAME, "fixed",
+        Constants.PARALLEL_CONFIG_FIXED_PARALLELISM_PROPERTY_NAME, "4",
+        Constants.PARALLEL_CONFIG_FIXED_MAX_POOL_SIZE_PROPERTY_NAME, "4"
+    };
 
     @BeforeEach
     @AfterEach
@@ -160,6 +168,56 @@ class RunVerdictTest {
         assertThat(verdict.ownFailures)
                 .anyMatch(line -> line.endsWith("an adopter's suite hook failed"))
                 .anyMatch(line -> line.endsWith("another suite hook failed"));
+    }
+
+    @Test
+    @DisplayName("a backend that never starts gives no result and says why, for an Error too")
+    void aBackendThatNeverStarts() {
+        for (Runnable failure : List.<Runnable>of(
+                () -> {
+                    throw new IllegalStateException("port already taken");
+                },
+                () -> {
+                    throw new NoClassDefFoundError("port already taken");
+                })) {
+            TckVerdict.forgetEarlierAttempts();
+            Scripted.startSuite = failure;
+
+            RunVerdict verdict = run();
+
+            assertThat(verdict.conformance).isEqualTo(RunVerdict.Result.NO_RESULT);
+            assertThat(verdict.noResult)
+                    .anyMatch(line -> line.startsWith("the backend did not start: port already taken"))
+                    .noneMatch(line -> line.contains("filter"));
+        }
+    }
+
+    @Test
+    @DisplayName("a step defined twice gives no result under parallel execution too")
+    void aDuplicateStepInParallelIsNoResult() throws Exception {
+        RunVerdict verdict = runWithoutExtensionFiles(BrokenStepSuiteFixture.class, PARALLEL);
+
+        assertThat(verdict.conformance).isEqualTo(RunVerdict.Result.NO_RESULT);
+        assertThat(verdict.noResult).anyMatch(line -> line.contains("Duplicate step definitions"));
+    }
+
+    @Test
+    @DisplayName("the verdict is the same when the scenarios run in parallel")
+    void theVerdictUnderParallelExecution() {
+        RunVerdict serial = run();
+        TckVerdict.forgetEarlierAttempts();
+        RunVerdict parallel = run(PARALLEL);
+
+        assertThat(parallel.passed()).isTrue();
+        assertThat(parallel.report())
+                .filteredOn(line -> !line.contains("Backend control"))
+                .containsExactlyElementsOf(serial.report().stream()
+                        .filter(line -> !line.contains("Backend control"))
+                        .collect(Collectors.toList()));
+
+        TckVerdict.forgetEarlierAttempts();
+        breakBooleanFlag();
+        assertThat(run(PARALLEL).conformanceFailures).anyMatch(line -> line.contains(RESOLVE_VALUES));
     }
 
     @Test
@@ -447,7 +505,7 @@ class RunVerdictTest {
     }
 
     /** Runs a suite as if only the TCK's own {@code extensions/} directory were on the classpath. */
-    private static RunVerdict runWithoutExtensionFiles(Class<?> suite) throws Exception {
+    private static RunVerdict runWithoutExtensionFiles(Class<?> suite, String... configuration) throws Exception {
         ClassLoader original = Thread.currentThread().getContextClassLoader();
         ClassLoader hiding = new ClassLoader(original) {
             @Override
@@ -461,10 +519,12 @@ class RunVerdictTest {
         };
         try {
             Thread.currentThread().setContextClassLoader(hiding);
-            LauncherFactory.create()
-                    .execute(LauncherDiscoveryRequestBuilder.request()
-                            .selectors(DiscoverySelectors.selectClass(suite))
-                            .build());
+            LauncherDiscoveryRequestBuilder request =
+                    LauncherDiscoveryRequestBuilder.request().selectors(DiscoverySelectors.selectClass(suite));
+            for (int i = 0; i < configuration.length; i += 2) {
+                request.configurationParameter(configuration[i], configuration[i + 1]);
+            }
+            LauncherFactory.create().execute(request.build());
         } finally {
             Thread.currentThread().setContextClassLoader(original);
         }

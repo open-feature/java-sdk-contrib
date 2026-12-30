@@ -91,10 +91,10 @@ public final class TckVerdict implements ConcurrentEventListener {
      *
      * @param reason why
      */
-    public static void refused(RuntimeException reason) {
+    public static void refused(Throwable reason) {
         TckVerdict verdict = current;
         if (verdict != null) {
-            verdict.record.refused(String.valueOf(reason.getMessage()));
+            verdict.record.refused(describe(reason));
         }
     }
 
@@ -115,10 +115,10 @@ public final class TckVerdict implements ConcurrentEventListener {
      *
      * @param reason why
      */
-    public static void backendFailed(RuntimeException reason) {
+    public static void backendFailed(Throwable reason) {
         TckVerdict verdict = current;
         if (verdict != null) {
-            verdict.record.backendFailure = String.valueOf(reason.getMessage());
+            verdict.record.backendFailure = describe(reason);
         }
     }
 

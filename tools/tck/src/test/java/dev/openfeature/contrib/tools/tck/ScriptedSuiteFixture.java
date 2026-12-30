@@ -15,6 +15,11 @@ public class ScriptedSuiteFixture extends ProviderTckTest {
     private final InProcessBackendControl control = new InProcessBackendControl();
 
     @Override
+    public void startSuite() {
+        Scripted.startSuite.run();
+    }
+
+    @Override
     public BackendControl backendControl() {
         return control;
     }

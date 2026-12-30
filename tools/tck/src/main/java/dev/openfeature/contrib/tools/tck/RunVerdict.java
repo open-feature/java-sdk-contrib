@@ -111,6 +111,10 @@ final class RunVerdict {
         report.add("  Conformance: " + conformanceResult.shown());
         report.add("  Own tests:   " + ownResult.shown() + ownTests.counts());
         report.add("  Backend control: " + (record.backend == null ? "unknown, none started" : record.backend));
+        // one of several backends can fail while another serves the run
+        if (record.backend != null && record.backendFailure != null) {
+            report.add("  A backend failed to start: " + record.backendFailure);
+        }
         noResult.forEach(reason -> report.add("  No result: " + reason));
         capabilities(record, report);
         section(report, "Conformance failures", conformance);
@@ -175,7 +179,14 @@ final class RunVerdict {
             reasons.add("the backend did not start: " + record.backendFailure);
         }
         if (reasons.isEmpty() && record.observed.values().stream().allMatch(scenario -> scenario.status == null)) {
-            reasons.add("no scenario was run; a filter that leaves nothing to run is not a pass");
+            boolean failed = !record.conformanceRunErrors.isEmpty()
+                    || !record.ownRunErrors.isEmpty()
+                    || record.backendFailure != null;
+            // a filter is only a guess, for when nothing else says why
+            reasons.add(
+                    failed
+                            ? "no scenario was run; see the failures below"
+                            : "no scenario was run; a filter that leaves nothing to run is not a pass");
         }
         return reasons;
     }

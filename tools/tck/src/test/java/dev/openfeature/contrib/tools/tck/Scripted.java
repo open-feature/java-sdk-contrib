@@ -40,6 +40,9 @@ public final class Scripted {
     /** Names of scenarios a hook of the adopter's fails, after the gate has run. */
     public static final List<String> failingHook = new ArrayList<>();
 
+    /** Run by {@code startSuite()}. */
+    public static volatile Runnable startSuite = () -> {};
+
     public static volatile boolean failingAfterAll;
 
     public static volatile boolean failingSecondAfterAll;
@@ -56,6 +59,7 @@ public final class Scripted {
         eventTimeout = Duration.ofSeconds(3);
         aborted.clear();
         failingHook.clear();
+        startSuite = () -> {};
         failingAfterAll = false;
         failingSecondAfterAll = false;
     }

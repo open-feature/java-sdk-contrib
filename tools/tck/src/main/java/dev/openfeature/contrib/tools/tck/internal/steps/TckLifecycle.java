@@ -56,7 +56,7 @@ final class TckLifecycle {
             Capability.requireDeclarable(harness.capabilities());
             AdopterTags.requireValid(harness.getClass());
             TckVerdict.begin(harness);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             TckVerdict.refused(e);
             throw e;
         }
@@ -134,12 +134,13 @@ final class TckLifecycle {
             TckLifecycle lifecycle = new TckLifecycle(harness, control);
             started.add(lifecycle);
             return lifecycle;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // an Error too: a missing class or a failed assertion in startSuite() is why nothing ran
             TckVerdict.backendFailed(e);
             // release anything a partial start allocated, e.g. containers, without losing why
             try {
                 harness.stopSuite();
-            } catch (RuntimeException cleanup) {
+            } catch (RuntimeException | Error cleanup) {
                 e.addSuppressed(cleanup);
             }
             throw e;
