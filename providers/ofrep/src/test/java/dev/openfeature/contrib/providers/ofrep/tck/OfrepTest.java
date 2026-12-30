@@ -77,8 +77,9 @@ public class OfrepTest extends ContainerizedProviderTckTest {
 
     @Override
     public List<KnownDeviation> knownDeviations() {
-        return Collections.singletonList(KnownDeviation.untracked(
+        return Collections.singletonList(KnownDeviation.tracked(
                 Capability.DISABLED_FLAGS,
+                "https://github.com/open-feature/java-sdk-contrib/issues/1850",
                 "A value-less OFREP evaluation success (codeDefaultFlag) is reported as FLAG_NOT_FOUND "
                         + "instead of the code default with the server's reason; flagd answers a "
                         + "disabled flag that way."));
