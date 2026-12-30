@@ -645,7 +645,8 @@
 
             Only providers/*/tck classes run, so the rest of the reactor contributes no tests;
             the pattern names providers/ so the TCK module's own package is not matched.
-            A provider sets tck.testFailureIgnore to true to report its failures without failing.
+            A provider sets tck.testFailureIgnore to true to report its failures without failing
+            locally; CI overrides it (see tools/tck/README.md).
         -->
         <profile>
             <id>tck</id>

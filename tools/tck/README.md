@@ -222,14 +222,20 @@ and keep the `*Test` suffix for Surefire. The root pom does the rest: it exclude
 `**/providers/*/tck/*.java` from every other build, and its `tck` profile runs only that package. A
 provider needs no profile of its own.
 
-A failing scenario fails the `tck` build. To report failures without failing, set the property in the
-provider's pom (or pass `-Dtck.testFailureIgnore=true`):
+A failing scenario fails the `tck` build. To report failures without failing a local build, set the
+property in the provider's pom (or pass `-Dtck.testFailureIgnore=true`):
 
 ```xml
 <properties>
   <tck.testFailureIgnore>true</tck.testFailureIgnore>
 </properties>
 ```
+
+### In this repository's CI
+
+Every provider with a suite gets a `<provider> / tck` check, which fails when a scenario fails; CI
+overrides `tck.testFailureIgnore`. By default the check only informs. To make it block the pull
+request, add an empty file `providers/<your-provider>/.tck-blocking`.
 
 ## Extensions
 
