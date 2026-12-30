@@ -21,10 +21,10 @@ public class OfrepTest extends ContainerizedProviderTckTest {
     /** Nothing listens here; outages on the Compose stack belong to the control API. */
     private static final int UNAVAILABLE_PORT = 9999;
 
-    /** The flagd-testbed's own stack, so this suite and the flagd adoption share one image pin. */
+    /** The flagd-testbed's own stack, from this module's {@code test-harness} submodule. */
     @Override
     public File composeFile() {
-        return new File("../flagd/test-harness/docker-compose.yaml");
+        return new File("test-harness/docker-compose.yaml");
     }
 
     @Override
