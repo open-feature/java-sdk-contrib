@@ -295,6 +295,17 @@ class RunVerdictTest {
     }
 
     @Test
+    @DisplayName("an own scenario a filter removed is listed")
+    void aFilteredOwnScenarioIsListed() {
+        RunVerdict verdict =
+                run(Constants.FILTER_NAME_PROPERTY_NAME, "^(?!A step class in the adopter's own glue package).*$");
+
+        assertThat(verdict.report())
+                .anyMatch(line -> line.contains("extension-selftest.feature")
+                        && line.endsWith("removed by a filter or selection"));
+    }
+
+    @Test
     @DisplayName("a failing own scenario and an undefined own step fail the own tests only")
     void ownFailuresStayOwn(@TempDir Path directory) throws Exception {
         feature(

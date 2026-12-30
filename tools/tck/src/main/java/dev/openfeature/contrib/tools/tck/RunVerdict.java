@@ -303,6 +303,14 @@ final class RunVerdict {
                             .add(scenario.toString());
                 }
             }
+            // a filter leaves no trace in what the runner did, so the files say what it removed
+            if (!noResult) {
+                record.extensions.scenarios.stream()
+                        .filter(scenario -> !record.observed.containsKey(scenario.key()))
+                        .forEach(scenario -> own.skipped
+                                .computeIfAbsent("removed by a filter or selection", reason -> new ArrayList<>())
+                                .add(scenario.toString()));
+            }
             record.extensions.withoutScenario.forEach(file -> failures.add(file + " has no scenario"));
             if (!noResult
                     && record.selectsExtensions
