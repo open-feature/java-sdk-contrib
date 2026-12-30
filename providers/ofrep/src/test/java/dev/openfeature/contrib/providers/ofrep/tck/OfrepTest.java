@@ -56,8 +56,8 @@ public class OfrepTest extends ContainerizedProviderTckTest {
     /**
      * {@inheritDoc}
      *
-     * <p>The provider has no lifecycle of its own: no {@code initialize()}, no events, no state
-     * between calls, and an executor {@code shutdown()} never recreates. That withholds lifecycle,
+     * <p>The provider has no lifecycle of its own: no {@code initialize()}, no events, nothing kept
+     * between calls but a rate limit's back-off, and an executor {@code shutdown()} never recreates. That withholds lifecycle,
      * reinitialization, events, stale, configuration change and unavailable init. Numeric coercion
      * is withheld because the provider keeps integers and doubles strictly apart, which the rule
      * allows. Disabled flags is a defect; see {@link #knownDeviations()}.

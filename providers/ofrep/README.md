@@ -76,7 +76,8 @@ Given below are the supported configurations:
 ## Provider conformance (TCK)
 
 `OfrepTest` in `src/test/java/.../ofrep/tck/` runs the [OpenFeature Provider TCK](../../tools/tck/README.md)
-against flagd's OFREP endpoint, using the flagd-testbed image and its control API. It needs Docker:
+against flagd's OFREP endpoint, using the flagd-testbed image and its control API. The Compose file
+comes from this module's `test-harness` submodule, which the build initialises. It needs Docker:
 
 ```bash
 mvn -Ptck -pl providers/ofrep -am test
