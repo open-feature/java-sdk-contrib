@@ -36,7 +36,14 @@ jobs:
         with:
           java-version: 25
           distribution: 'temurin'
-          cache: maven
+
+      # saved on main by maven-cache.yml; with changed poms the latest one, and the rest is downloaded
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-
 
       - name: Install what the module needs, without tests
         if: inputs.needs != ''
@@ -69,7 +76,14 @@ jobs:
         with:
           java-version: 21
           distribution: 'temurin'
-          cache: maven
+
+      # saved on main by maven-cache.yml; with changed poms the latest one, and the rest is downloaded
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-
 
       - name: Install what the provider needs, without tests
         if: inputs.needs != ''
@@ -128,7 +142,14 @@ jobs:
         with:
           java-version: ${{ matrix.java }}
           distribution: 'temurin'
-          cache: maven
+
+      # saved on main by maven-cache.yml; with changed poms the latest one, and the rest is downloaded
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-
 
       - name: Maven Verify
         # jre legs build with the JDK but fork tests onto the JRE

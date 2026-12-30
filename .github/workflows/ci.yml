@@ -76,7 +76,14 @@ jobs:
         with:
           java-version: ${{ matrix.java }}
           distribution: 'temurin'
-          cache: maven
+
+      # saved on main by maven-cache.yml; with changed poms the latest one, and the rest is downloaded
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-
 
       - name: Build every module, without tests
         run: mvn -T 2C --batch-mode --activate-profiles 'java11,!codequality,!deploy' -DskipTests clean verify

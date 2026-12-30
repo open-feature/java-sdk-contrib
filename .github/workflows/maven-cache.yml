@@ -1,0 +1,45 @@
+# writes the Maven cache of the CI checks; the jobs in ci.yml and module.yml only restore it.
+# Every pull request can read what a run on main saved, and then downloads only what is new to it.
+name: Maven cache
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  save:
+    name: Save the Maven cache
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: 25
+          distribution: 'temurin'
+
+      # saved when the job succeeds, unless this key exists already
+      - name: Cache the local Maven repository
+        id: cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository
+          key: ci-maven-${{ hashFiles('**/pom.xml') }}
+
+      # a real build with unit tests, as plugins fetch some of what they need only when they run
+      # (dependency:go-offline misses that). Failing tests are for the CI checks to report.
+      - name: Download what the builds need
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mvn -T 2C --batch-mode --activate-profiles codequality,deploy -Dgpg.skip -Dmaven.test.failure.ignore=true clean install
+          # keep our own modules out: a build must never pick up an old one
+          rm -rf ~/.m2/repository/dev/openfeature/contrib
