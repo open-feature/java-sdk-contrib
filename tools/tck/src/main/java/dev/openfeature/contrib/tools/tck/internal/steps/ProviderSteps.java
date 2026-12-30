@@ -20,11 +20,14 @@ import io.cucumber.java.AfterAll;
 import io.cucumber.java.Before;
 import io.cucumber.java.BeforeAll;
 import io.cucumber.java.Scenario;
+import io.cucumber.java.Status;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.awaitility.core.ConditionTimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -70,10 +73,16 @@ public class ProviderSteps extends AbstractSteps {
     }
 
     /**
-     * Restores the backend to the state every scenario starts from.
+     * Restores the backend to the state every scenario starts from, unless the scenario is skipped:
+     * Cucumber still runs the remaining hooks of a skipped scenario.
+     *
+     * @param scenario the scenario about to run
      */
     @Before(order = 10)
-    public void prepareBackend() {
+    public void prepareBackend(Scenario scenario) {
+        if (scenario.getStatus() == Status.SKIPPED) {
+            return;
+        }
         try {
             backend().prepareScenario();
         } catch (RuntimeException e) {
@@ -96,7 +105,7 @@ public class ProviderSteps extends AbstractSteps {
 
     /**
      * Creates the provider under test and registers it under a scenario-scoped domain; only
-     * {@code stable} waits for readiness.
+     * {@code stable} waits for readiness, for at most {@link ProviderTckHarness#readyTimeout()}.
      *
      * @param flavour either {@code stable} or {@code unavailable}
      */
@@ -129,20 +138,47 @@ public class ProviderSteps extends AbstractSteps {
 
         String domain = "tck-" + UUID.randomUUID();
         OpenFeatureAPI api = OpenFeatureAPI.getInstance();
-        if (waitForReady) {
-            api.setProviderAndWait(domain, provider);
-        } else {
-            api.setProvider(domain, provider);
-        }
-
+        // recorded before registering, so that the teardown replaces a provider that never got ready
         state.provider = provider;
         state.domain = domain;
         state.client = api.getClient(domain);
+
+        AtomicReference<String> error = new AtomicReference<>();
+        if (waitForReady) {
+            state.client.onProviderError(details -> error.set(details.getMessage()));
+        }
+        // never setProviderAndWait: it cannot be bounded, and holds the API lock while it waits
+        api.setProvider(domain, provider);
+        if (waitForReady) {
+            awaitReady(error);
+        }
         log.info(
                 "Registered {} provider {} under domain {}",
                 flavour,
                 provider.getMetadata().getName(),
                 domain);
+    }
+
+    private void awaitReady(AtomicReference<String> error) {
+        Duration timeout = harness().readyTimeout();
+        try {
+            await().atMost(timeout.toMillis(), MILLISECONDS)
+                    .pollInterval(10, MILLISECONDS)
+                    .until(() -> {
+                        ProviderState current = state.client.getProviderState();
+                        return current == ProviderState.READY || current == ProviderState.FATAL;
+                    });
+        } catch (ConditionTimeoutException e) {
+            throw new AssertionError(notReady("within " + timeout, error), e);
+        }
+        if (state.client.getProviderState() == ProviderState.FATAL) {
+            throw new AssertionError(notReady("and cannot", error));
+        }
+    }
+
+    private String notReady(String when, AtomicReference<String> error) {
+        return "The provider did not become ready " + when + "; it is " + state.client.getProviderState()
+                + (error.get() == null ? "" : ": " + error.get());
     }
 
     /**

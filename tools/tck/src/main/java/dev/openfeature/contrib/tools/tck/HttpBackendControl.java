@@ -20,7 +20,9 @@ final class HttpBackendControl implements BackendControl {
 
     private static final Logger log = LoggerFactory.getLogger(HttpBackendControl.class);
 
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
+
+    private final Duration requestTimeout;
 
     private final HttpClient http;
     private final String baseUrl;
@@ -43,6 +45,18 @@ final class HttpBackendControl implements BackendControl {
      * @param backendConfiguration the backend configuration name defining the canonical baseline
      */
     HttpBackendControl(String baseUrl, String backendConfiguration) {
+        this(baseUrl, backendConfiguration, DEFAULT_REQUEST_TIMEOUT);
+    }
+
+    /**
+     * As {@link #HttpBackendControl(String, String)}, with a bound of its own on each control call.
+     *
+     * @param baseUrl the control API base URL, without a trailing slash
+     * @param backendConfiguration the backend configuration name defining the canonical baseline
+     * @param requestTimeout how long one control call may take
+     */
+    HttpBackendControl(String baseUrl, String backendConfiguration, Duration requestTimeout) {
+        this.requestTimeout = requestTimeout;
         this.baseUrl = baseUrl;
         this.backendConfiguration = backendConfiguration;
         this.http =
@@ -217,7 +231,7 @@ final class HttpBackendControl implements BackendControl {
     private HttpResponse<Void> send(String path) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .POST(HttpRequest.BodyPublishers.noBody())
-                .timeout(REQUEST_TIMEOUT)
+                .timeout(requestTimeout)
                 .build();
         try {
             return http.send(request, HttpResponse.BodyHandlers.discarding());

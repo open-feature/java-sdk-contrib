@@ -9,17 +9,24 @@ import dev.openfeature.contrib.tools.tck.FlagUnderTest;
 import dev.openfeature.contrib.tools.tck.InProcessControl;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
 import dev.openfeature.contrib.tools.tck.TckState;
+import dev.openfeature.sdk.EvaluationContext;
+import dev.openfeature.sdk.EventProvider;
 import dev.openfeature.sdk.FeatureProvider;
 import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.ImmutableMetadata;
 import dev.openfeature.sdk.NoOpProvider;
+import dev.openfeature.sdk.ProviderEvaluation;
+import dev.openfeature.sdk.Value;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.datatable.DataTableTypeRegistry;
 import io.cucumber.datatable.DataTableTypeRegistryTableConverter;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /** Steps that could pass without having asked anything, or wait without a bound. */
 class StepStrictnessTest {
@@ -38,6 +45,53 @@ class StepStrictnessTest {
         public BackendControl backendControl() {
             return control;
         }
+
+        @Override
+        public Duration readyTimeout() {
+            return Duration.ofMillis(500);
+        }
+    }
+
+    /** A provider whose initialisation does not return until the test lets it. */
+    private static final class StuckProvider extends EventProvider {
+
+        private final CountDownLatch release = new CountDownLatch(1);
+
+        @Override
+        public dev.openfeature.sdk.Metadata getMetadata() {
+            return () -> "stuck";
+        }
+
+        @Override
+        public void initialize(EvaluationContext context) throws Exception {
+            release.await();
+            throw new IllegalStateException("gave up, long after the step did");
+        }
+
+        @Override
+        public ProviderEvaluation<Boolean> getBooleanEvaluation(String key, Boolean fallback, EvaluationContext ctx) {
+            return null;
+        }
+
+        @Override
+        public ProviderEvaluation<String> getStringEvaluation(String key, String fallback, EvaluationContext ctx) {
+            return null;
+        }
+
+        @Override
+        public ProviderEvaluation<Integer> getIntegerEvaluation(String key, Integer fallback, EvaluationContext ctx) {
+            return null;
+        }
+
+        @Override
+        public ProviderEvaluation<Double> getDoubleEvaluation(String key, Double fallback, EvaluationContext ctx) {
+            return null;
+        }
+
+        @Override
+        public ProviderEvaluation<Value> getObjectEvaluation(String key, Value fallback, EvaluationContext ctx) {
+            return null;
+        }
     }
 
     private final StubHarness harness = new StubHarness();
@@ -48,6 +102,33 @@ class StepStrictnessTest {
 
     private ProviderSteps providerSteps(TckState state) {
         return new ProviderSteps(state, harness, harness.backendControl());
+    }
+
+    @Test
+    @Timeout(30)
+    @DisplayName("registration is bounded by readyTimeout, and the next registration is unaffected")
+    void registrationIsBounded() {
+        StuckProvider stuck = new StuckProvider();
+        harness.provider = stuck;
+        TckState first = new TckState();
+        try {
+            assertThatThrownBy(() -> providerSteps(first).createProvider("stable"))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("did not become ready within PT0.5S");
+            assertThat(first.domain)
+                    .as("recorded before registering, so the teardown replaces the stuck provider")
+                    .isNotNull();
+            providerSteps(first).tearDown();
+
+            harness.provider = new NoOpProvider();
+            TckState second = new TckState();
+            assertThatCode(() -> providerSteps(second).createProvider("stable")).doesNotThrowAnyException();
+            stuck.release.countDown();
+            assertThat(second.client.getProviderState().name()).isEqualTo("READY");
+            providerSteps(second).tearDown();
+        } finally {
+            stuck.release.countDown();
+        }
     }
 
     @Test
