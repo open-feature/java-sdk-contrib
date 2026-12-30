@@ -27,6 +27,24 @@ tested, rules for declaring capabilities, known deviations, CI guidance). Tracki
 - Testcontainers is `provided`/`optional`; containerized adopters add `org.testcontainers:testcontainers` themselves.
 - The SDK is a `provided` version range (`[1.21.0,1.99999)`), never pinned.
 
+## Upgrading from 0.1.1
+
+0.2.0 changes what a passing run means, so a run that was green can now fail.
+
+- **Nothing is claimed by default.** A harness that does not override `capabilities()` now asks the
+  basic scenarios only, and still passes. List what your provider supports.
+- `Capability.declarable()` and `declarableExcept(..)` are gone; write the claims out. A claim no
+  scenario can test, such as `@events` alone, is refused.
+- `KnownDeviation.tracked(null, ..)` and `untracked(null, ..)` become `trackedBasic(scenario, ..)` and
+  `untrackedBasic(scenario, ..)`. A deviation can no longer name a claimed capability.
+- **Filtered or skipped canonical scenarios fail the run**, as do feature files of your own under
+  `gherkin/`.
+- `tck.testFailureIgnore` is gone; remove it from your build.
+- An extension step that calls the provider itself sets `TckState.providerCalled`, or `no exception
+  should have been thrown` fails because nothing was called.
+- `the .. event handler should have been executed with no .. event before it` needs a handler for the
+  second kind too.
+
 ## Quick start
 
 | | Extend | Backend control |
@@ -129,6 +147,7 @@ Overridable on `ContainerizedProviderTckTest`; names and defaults match every la
 | `composeEnvironment()` | none | environment for the Compose invocation, for a stack that takes a host path -- a bind-mounted directory the test JVM also reads |
 | `backendConfiguration()` | `default` | name passed to the control API's `POST /start` |
 | `startupTimeout()` | 60s | stack and control API becoming reachable |
+| `controlTimeout()` | 30s | one control API call; raise it for a backend that takes long to serve a change |
 | `eventTimeout()` | 12s | waiting for a provider event; exceed your worst-case detection latency |
 | `readyTimeout()` | 30s | waiting for a provider lifecycle state |
 
@@ -183,7 +202,9 @@ OpenFeature Provider TCK: multi-provider (dev.openfeature.contrib.tools.tck.Mult
 **What the TCK cannot detect.** The verdict is reached inside a suite that runs. A build that does not
 run your suite at all, for instance `-Dtest` naming something else, `-DskipTests` or an excluded
 directory, prints nothing and fails nothing. Have CI require the `Conformance:` line it expects, or
-check the executed counts.
+check the executed counts. The same holds for `-Dgroups` and `excludedGroups`, which JUnit applies
+before the TCK sees anything: a value that leaves a suite nothing fails it as having discovered no
+tests, and no verdict is printed.
 
 ## Capabilities
 
@@ -261,10 +282,10 @@ mvn -Ptck -pl providers/<your-provider> -am test   # one
 The `tck` profile runs only `providers/*/tck` classes, so `-am` adds no other module's tests to the
 result.
 
-Scenarios run serially by default, and the stack starts once per suite and is never restarted.
-
-The suite does not pin that any more. Set `cucumber.execution.parallel.enabled=true` and each thread
-gets its own harness and its own stack, so scenarios no longer share backend state -- but set
+Scenarios on the same backend run one after another, and a stack starts once and is never restarted.
+By default the whole suite runs that way. Parallel runs are allowed when each has a backend of its
+own: set `cucumber.execution.parallel.enabled=true` and each thread gets its own harness and its own
+stack -- but set
 `cucumber.execution.parallel.config.strategy=fixed` with a matching `fixed.parallelism` and
 `fixed.max-pool-size` as well. The parallelism setting is a ForkJoinPool target, not a cap, and these
 steps block: left uncapped against flagd the pool grew to 18 threads and started 18 stacks. Capped at
