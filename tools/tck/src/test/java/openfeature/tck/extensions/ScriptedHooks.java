@@ -25,4 +25,11 @@ public class ScriptedHooks {
             throw new IllegalStateException("an adopter's suite hook failed");
         }
     }
+
+    @AfterAll
+    public static void anotherAfterAll() {
+        if (Scripted.failingSecondAfterAll) {
+            throw new IllegalStateException("another suite hook failed");
+        }
+    }
 }

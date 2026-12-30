@@ -42,6 +42,8 @@ public final class Scripted {
 
     public static volatile boolean failingAfterAll;
 
+    public static volatile boolean failingSecondAfterAll;
+
     private Scripted() {}
 
     static void reset() {
@@ -55,5 +57,6 @@ public final class Scripted {
         aborted.clear();
         failingHook.clear();
         failingAfterAll = false;
+        failingSecondAfterAll = false;
     }
 }

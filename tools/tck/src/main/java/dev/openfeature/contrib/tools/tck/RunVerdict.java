@@ -84,14 +84,9 @@ final class RunVerdict {
         }
         final boolean hasOwnTests = record.hasOwnTests();
         final OwnTests ownTests = OwnTests.of(record, !noResult.isEmpty(), own);
-        // with no result there is nothing to add: the run's own error is the reason already given
-        if (record.conformanceHookFailure != null && noResult.isEmpty()) {
-            conformance.add("a hook around the run failed: " + record.conformanceHookFailure);
-        }
-        if (record.ownHookFailure != null) {
-            // without scenarios of the adopter's there is no second result for it to fail
-            (hasOwnTests ? own : conformance).add("a hook around the run failed: " + record.ownHookFailure);
-        }
+        record.conformanceRunErrors.forEach(error -> conformance.add(outsideScenarios(error)));
+        // without scenarios of the adopter's there is no second result for their code to fail
+        record.ownRunErrors.forEach(error -> (hasOwnTests ? own : conformance).add(outsideScenarios(error)));
         if (earlier != null && earlier.conformance != Result.PASSED) {
             conformance.add("an earlier attempt in this JVM did not pass; a rerun does not change a result");
         }
@@ -129,6 +124,10 @@ final class RunVerdict {
         section(report, "Warnings", outdated(record));
         report.add("");
         return new RunVerdict(conformanceResult, ownResult, conformance, own, noResult, report);
+    }
+
+    private static String outsideScenarios(String error) {
+        return "a hook or the runner failed outside a scenario: " + error;
     }
 
     private static String shown(KnownDeviation deviation) {

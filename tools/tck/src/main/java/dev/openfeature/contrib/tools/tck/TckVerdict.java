@@ -12,6 +12,7 @@ import io.cucumber.plugin.event.TestRunFinished;
 import io.cucumber.plugin.event.TestRunStarted;
 import io.cucumber.plugin.event.TestStepFinished;
 import java.io.PrintStream;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -162,17 +163,16 @@ public final class TckVerdict implements ConcurrentEventListener {
 
     private void runFinished(TestRunFinished event) {
         current = null;
-        Result result = event.getResult();
-        Throwable error = result.getError();
-        if (result.getStatus() == Status.FAILED && isCucumbers(error)) {
-            // Cucumber's own complaint about the glue, such as a step defined twice
-            record.refused("a step definition could not be loaded: " + describe(result));
-        } else if (result.getStatus() == Status.FAILED && !record.anyScenarioFailed()) {
-            // nothing but a hook around the whole run is left to have failed
-            boolean adopters = error != null
-                    && Arrays.stream(error.getStackTrace())
-                            .anyMatch(frame -> frame.getClassName().startsWith(ProviderTck.EXTENSION_GLUE + "."));
-            record.hookFailed(adopters, describe(result));
+        // the run's own error: set by what happens around the scenarios, never by a scenario failing
+        for (Throwable error : errorsOf(event.getResult().getError())) {
+            if (isCucumbers(error)) {
+                // Cucumber's own complaint about the glue, such as a step defined twice
+                record.refused("a step definition could not be loaded: " + describe(error));
+            } else {
+                boolean adopters = Arrays.stream(error.getStackTrace())
+                        .anyMatch(frame -> frame.getClassName().startsWith(ProviderTck.EXTENSION_GLUE + "."));
+                record.runFailed(adopters, describe(error));
+            }
         }
         RunVerdict verdict = RunVerdict.judge(record, EARLIER.get(record.suite));
         EARLIER.put(record.suite, verdict);
@@ -182,11 +182,22 @@ public final class TckVerdict implements ConcurrentEventListener {
         }
     }
 
-    // several failures of the run come wrapped in Cucumber's composite, which says nothing by itself
+    // a run collects its failures into one: the first with the others suppressed, or Cucumber's
+    // composite, which says nothing by itself
+    private static List<Throwable> errorsOf(Throwable error) {
+        List<Throwable> errors = new ArrayList<>();
+        if (error == null) {
+            return errors;
+        }
+        if (!error.getClass().getSimpleName().equals("CompositeCucumberException")) {
+            errors.add(error);
+        }
+        Arrays.stream(error.getSuppressed()).forEach(each -> errors.addAll(errorsOf(each)));
+        return errors;
+    }
+
     private static boolean isCucumbers(Throwable error) {
-        return error != null
-                && error.getClass().getName().startsWith("io.cucumber.")
-                && !error.getClass().getSimpleName().equals("CompositeCucumberException");
+        return error.getClass().getName().startsWith("io.cucumber.");
     }
 
     // stdout and not a logger: the result is shown whether or not the adopter has a logging backend
@@ -203,9 +214,10 @@ public final class TckVerdict implements ConcurrentEventListener {
 
     private static String describe(Result result) {
         Throwable error = result.getError();
-        if (error == null) {
-            return result.getStatus().name().toLowerCase(Locale.ROOT);
-        }
+        return error == null ? result.getStatus().name().toLowerCase(Locale.ROOT) : describe(error);
+    }
+
+    private static String describe(Throwable error) {
         String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
         int end = message.indexOf('\n');
         return end < 0 ? message : message.substring(0, end).trim();

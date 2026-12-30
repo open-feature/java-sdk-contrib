@@ -148,6 +148,21 @@ class RunVerdictTest {
     }
 
     @Test
+    @DisplayName("a suite hook's failure is reported beside a scenario's, and each of two hooks is")
+    void everyFailureOfTheRunIsReported() {
+        breakBooleanFlag();
+        Scripted.failingAfterAll = true;
+        Scripted.failingSecondAfterAll = true;
+
+        RunVerdict verdict = run();
+
+        assertThat(verdict.conformanceFailures).anyMatch(line -> line.contains(RESOLVE_VALUES));
+        assertThat(verdict.ownFailures)
+                .anyMatch(line -> line.endsWith("an adopter's suite hook failed"))
+                .anyMatch(line -> line.endsWith("another suite hook failed"));
+    }
+
+    @Test
     @DisplayName("a filter that leaves nothing to run gives no result")
     void nothingRunIsNoResult() {
         RunVerdict verdict = run(Constants.FILTER_TAGS_PROPERTY_NAME, "@nothing-carries-this");

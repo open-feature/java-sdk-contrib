@@ -5,6 +5,7 @@ import io.cucumber.plugin.event.TestCase;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,8 +64,10 @@ final class RunRecord {
     String backend;
     String backendFailure;
     String refusal;
-    String conformanceHookFailure;
-    String ownHookFailure;
+    /** What failed around the scenarios, by whose code it was; the same message once. */
+    final Set<String> conformanceRunErrors = new LinkedHashSet<>();
+
+    final Set<String> ownRunErrors = new LinkedHashSet<>();
 
     void claim(Set<Capability> capabilities) {
         claimed.clear();
@@ -77,12 +80,8 @@ final class RunRecord {
         }
     }
 
-    void hookFailed(boolean adopters, String why) {
-        if (adopters) {
-            ownHookFailure = why;
-        } else {
-            conformanceHookFailure = why;
-        }
+    void runFailed(boolean adopters, String why) {
+        (adopters ? ownRunErrors : conformanceRunErrors).add(why);
     }
 
     Observed observed(TestCase testCase) {
@@ -107,10 +106,6 @@ final class RunRecord {
     boolean isCanonical(TestCase testCase) {
         String key = TckVerdict.key(testCase);
         return canonical.stream().anyMatch(entry -> entry.key().equals(key));
-    }
-
-    boolean anyScenarioFailed() {
-        return observed.values().stream().anyMatch(scenario -> scenario.failure != null);
     }
 
     /** What ran that is not canonical, in a stable order. */
