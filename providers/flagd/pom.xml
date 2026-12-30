@@ -259,7 +259,7 @@
             CI's main matrix activates e2e on every leg, and e2e-only on the JDK 11 and JRE legs
             (#1968). Both run the Provider TCK suites as flagd's e2e tests, so the in-process
             resolver's targeting compilation (CompileTargetingMode.AUTO: javac, no compiler, or the
-            Class-File API) is exercised end to end on every leg, inside the required Build check.
+            Class-File API) is exercised end to end on every leg, behind the required CI Gate check.
         -->
         <profile>
             <id>e2e</id>

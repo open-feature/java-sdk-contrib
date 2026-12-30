@@ -382,8 +382,8 @@ submodule; it needs no backend and runs in the default build. The root pom keeps
 `tck` package out of the default build; this module's `e2e` and `e2e-only` profiles put its own back.
 
 **CI runs them twice.** The `main` matrix activates `e2e` on every leg, and `e2e-only` on the JDK 11,
-JRE 11 and JRE 25 legs, so the three suites run there as flagd's e2e tests, inside the required
-`Build` check: a failure there is a regression. The `Provider TCK` job runs every provider's adoption
+JRE 11 and JRE 25 legs, so the three suites run there as flagd's e2e tests, behind the required
+`CI Gate` check: a failure there is a regression. The `Provider TCK` job runs every provider's adoption
 on JDK 21 as well; flagd does not set `tck.testFailureIgnore`, so it fails there too. Set it to `true`
 in this module's pom, or pass `-Dtck.testFailureIgnore=true`, to report failures without failing.
 
