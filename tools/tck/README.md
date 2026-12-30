@@ -217,24 +217,35 @@ public Set<Capability> capabilities() {
 - `FULLY_TYPED_VALUES` (floats and structures requested as strings) goes with `STRING_TYPING`
   (booleans and integers). A store may legitimately support only the latter.
 
+### Untestable claims
+
+Some capabilities are only tested together with another. Claiming `@events` alone is refused before
+the run, because every `@events` scenario also needs `@configuration-change` or `@stale`; the message
+names what to add.
+
 ### Known deviations
 
-A `knownDeviations()` entry means the provider fails something it's **required** to do (a numbered
-`MUST`, or a rule the implementation bound itself to). If the spec permits the behavior, withhold the
-capability instead.
+A `knownDeviations()` entry records a **defect**, something the provider is required to do and does
+not. It explains; it never changes a result. It names either a capability you leave unclaimed because
+of the defect, or a basic scenario the defect makes fail, and the run still fails for that one. If
+the specification permits the choice, leaving the capability unclaimed is the whole report.
 
 ```java
 @Override
 public List<KnownDeviation> knownDeviations() {
-    return List.of(KnownDeviation.tracked(
-            Capability.NUMERIC_COERCION,
-            "https://github.com/open-feature/java-sdk-contrib/issues/1234",
-            "float-flag through the integer API returns 0 with no error code"));
+    return List.of(
+            KnownDeviation.tracked(
+                    Capability.NUMERIC_COERCION,
+                    "https://github.com/open-feature/java-sdk-contrib/issues/1234",
+                    "float-flag through the integer API returns 0 with no error code"),
+            KnownDeviation.untrackedBasic("An unknown flag key returns the code default", "reports GENERAL"));
 }
 ```
 
-- `summary` is required; use `KnownDeviation.untracked(...)` without an issue.
-- Capability may be `null` for an ungated scenario; `CACHING` and `LARGE_INTEGERS` are refused.
+- `summary` is required; use `untracked(..)` / `untrackedBasic(..)` without an issue.
+- Naming a claimed capability, or a scenario that is unknown or not a basic one, is refused before the
+  run.
+- A deviation whose basic scenario passed is reported as outdated, with a warning to remove it.
 - Empty (the default) is silence, not a claim of having none.
 
 ## Running it

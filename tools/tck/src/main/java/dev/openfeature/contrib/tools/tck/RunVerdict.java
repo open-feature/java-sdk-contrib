@@ -120,8 +120,40 @@ final class RunVerdict {
         section(report, "Own test failures", own);
         section(report, "Own scenarios skipped as not claimed", ownTests.gated);
         section(report, "Own scenarios skipped by the suite", ownTests.skippedByReason());
+        section(
+                report,
+                "Known deviations",
+                record.deviations.stream().map(RunVerdict::shown).collect(Collectors.toList()));
+        section(report, "Warnings", outdated(record));
         report.add("");
         return new RunVerdict(conformanceResult, ownResult, conformance, own, noResult, report);
+    }
+
+    private static String shown(KnownDeviation deviation) {
+        return (deviation.capability != null ? deviation.capability : "\"" + deviation.scenario + "\"") + ": "
+                + deviation.summary
+                + (deviation.issue == null ? "" : " (" + deviation.issue + ")");
+    }
+
+    /** Deviations naming a basic scenario that ran and passed. One that did not run proves nothing. */
+    private static List<String> outdated(RunRecord record) {
+        List<String> warnings = new ArrayList<>();
+        for (KnownDeviation deviation : record.deviations) {
+            List<ScenarioCatalogue.Entry> named = record.canonical.stream()
+                    .filter(scenario -> scenario.name.equals(deviation.scenario))
+                    .collect(Collectors.toList());
+            boolean passed = !named.isEmpty()
+                    && named.stream()
+                            .map(scenario -> record.observed.get(scenario.key()))
+                            .allMatch(observed -> {
+                                return observed != null && observed.failure == null && observed.status == Status.PASSED;
+                            });
+            if (passed) {
+                warnings.add("the known deviation for \"" + deviation.scenario
+                        + "\" is outdated, the scenario passed; remove it");
+            }
+        }
+        return warnings;
     }
 
     private static void section(List<String> report, String title, List<String> lines) {

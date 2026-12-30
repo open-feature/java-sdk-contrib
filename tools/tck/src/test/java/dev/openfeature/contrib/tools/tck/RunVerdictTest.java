@@ -1,6 +1,8 @@
 package dev.openfeature.contrib.tools.tck;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.EventProvider;
@@ -278,6 +280,88 @@ class RunVerdictTest {
         } finally {
             never.countDown();
         }
+    }
+
+    @Test
+    @DisplayName("claiming only @events is refused before the run, naming what to add")
+    void anUntestableClaimIsRefused() {
+        Scripted.capabilities = EnumSet.of(Capability.EVENTS);
+
+        RunVerdict verdict = run();
+
+        assertThat(verdict.conformance).isEqualTo(RunVerdict.Result.NO_RESULT);
+        assertThat(verdict.noResult)
+                .anyMatch(line ->
+                        line.contains("@events") && line.contains("@configuration-change") && line.contains("@stale"));
+    }
+
+    @Test
+    @DisplayName("every capability the assets never test on its own is refused on its own")
+    void untestableClaimsAreDerivedFromTheAssets() {
+        List<ScenarioCatalogue.Entry> canonical = ScenarioCatalogue.canonical();
+        int refused = 0;
+        for (Capability capability : Capability.declarable()) {
+            boolean alone = canonical.stream()
+                    .anyMatch(scenario -> scenario.capabilities().equals(EnumSet.of(capability)));
+            if (alone) {
+                assertThatCode(() -> DeclarationChecks.requireTestable(EnumSet.of(capability), canonical))
+                        .as(capability.tag())
+                        .doesNotThrowAnyException();
+            } else {
+                refused++;
+                assertThatThrownBy(() -> DeclarationChecks.requireTestable(EnumSet.of(capability), canonical))
+                        .as(capability.tag())
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining(capability.tag())
+                        .hasMessageContaining("add @");
+            }
+        }
+        assertThat(refused).isPositive();
+    }
+
+    @Test
+    @DisplayName("a deviation for a claimed capability, or for no basic scenario, is refused")
+    void deviationsThatExplainNothingAreRefused() {
+        Scripted.capabilities = EnumSet.of(Capability.OBJECT);
+        for (KnownDeviation deviation : List.of(
+                KnownDeviation.untracked(Capability.OBJECT, "claimed all the same"),
+                KnownDeviation.untrackedBasic("No such scenario", "unknown"),
+                KnownDeviation.untrackedBasic("Resolve a structured value", "gated, not basic"))) {
+            TckVerdict.forgetEarlierAttempts();
+            Scripted.deviations = List.of(deviation);
+
+            assertThat(run().conformance).as(deviation.summary).isEqualTo(RunVerdict.Result.NO_RESULT);
+        }
+    }
+
+    @Test
+    @DisplayName("a deviation is shown and changes no result")
+    void aDeviationNeverExcuses() {
+        breakBooleanFlag();
+        Scripted.deviations = List.of(
+                KnownDeviation.untracked(Capability.OBJECT, "objects are wrong"),
+                KnownDeviation.untrackedBasic(RESOLVE_VALUES, "booleans are wrong"));
+
+        RunVerdict verdict = run();
+
+        assertThat(verdict.conformance).isEqualTo(RunVerdict.Result.FAILED);
+        assertThat(verdict.report())
+                .contains("    @object: objects are wrong", "    \"Resolve values\": booleans are wrong")
+                .noneMatch(line -> line.contains("outdated"));
+    }
+
+    @Test
+    @DisplayName("a deviation whose scenario passed is called outdated, and only then")
+    void anOutdatedDeviationWarns() {
+        Scripted.deviations = List.of(KnownDeviation.untrackedBasic(RESOLVE_VALUES, "fixed since"));
+
+        RunVerdict verdict = run();
+        assertThat(verdict.passed()).isTrue();
+        assertThat(verdict.report()).anyMatch(line -> line.contains("is outdated, the scenario passed"));
+
+        TckVerdict.forgetEarlierAttempts();
+        Scripted.aborted.add(RESOLVE_VALUES);
+        assertThat(run().report()).noneMatch(line -> line.contains("outdated"));
     }
 
     private static void breakBooleanFlag() {

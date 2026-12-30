@@ -195,9 +195,14 @@ class DeclarationApiTest {
         assertThat(tracked.issue).isEqualTo("https://example.invalid/1234");
         assertThat(tracked.summary).isEqualTo("0.5 as an integer returns 0");
 
-        KnownDeviation untracked = KnownDeviation.untracked(null, "a gap against a mandatory scenario");
-        assertThat(untracked.capability).isNull();
-        assertThat(untracked.issue).isNull();
+        KnownDeviation basic = KnownDeviation.untrackedBasic("Resolve values", "a gap against a basic scenario");
+        assertThat(basic.capability).isNull();
+        assertThat(basic.scenario).isEqualTo("Resolve values");
+        assertThat(basic.issue).isNull();
+
+        assertThatThrownBy(() -> KnownDeviation.untracked(null, "names nothing"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("untrackedBasic");
     }
 
     @Test
@@ -233,8 +238,7 @@ class DeclarationApiTest {
                 .as("it is not a reservation, and the message must not read as one")
                 .hasMessageNotContaining("no scenario in the suite carries");
 
-        // null means a mandatory-scenario gap; ordinary capabilities still allowed
-        assertThat(KnownDeviation.untracked(null, "a mandatory gap").capability).isNull();
+        // ordinary capabilities are allowed
         assertThat(KnownDeviation.untracked(Capability.DISABLED_FLAGS, "withheld and skipped").capability)
                 .isEqualTo("@disabled-flags");
     }

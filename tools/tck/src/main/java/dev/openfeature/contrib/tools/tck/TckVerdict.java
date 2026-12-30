@@ -13,6 +13,7 @@ import io.cucumber.plugin.event.TestRunStarted;
 import io.cucumber.plugin.event.TestStepFinished;
 import java.io.PrintStream;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -73,7 +74,12 @@ public final class TckVerdict implements ConcurrentEventListener {
         record.claim(harness.capabilities());
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         ScenarioCatalogue.requireIntact(loader);
-        record.canonical.addAll(ScenarioCatalogue.canonical());
+        List<ScenarioCatalogue.Entry> canonical = ScenarioCatalogue.canonical();
+        DeclarationChecks.requireTestable(record.claimed, canonical);
+        List<KnownDeviation> deviations = harness.knownDeviations();
+        DeclarationChecks.requireExplainable(deviations, record.claimed, canonical);
+        record.deviations = deviations;
+        record.canonical.addAll(canonical);
         record.extensions = ScenarioCatalogue.extensions(loader);
     }
 

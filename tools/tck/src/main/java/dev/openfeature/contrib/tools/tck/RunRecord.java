@@ -56,6 +56,7 @@ final class RunRecord {
     ScenarioCatalogue.Extensions extensions = new ScenarioCatalogue.Extensions();
     final Map<String, Observed> observed = new ConcurrentHashMap<>();
 
+    List<KnownDeviation> deviations = new ArrayList<>();
     String backend;
     String backendFailure;
     String refusal;
