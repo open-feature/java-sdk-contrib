@@ -57,6 +57,7 @@ class StepStrictnessTest {
     private static final class StuckProvider extends EventProvider {
 
         private final CountDownLatch release = new CountDownLatch(1);
+        private String failure = "gave up, long after the step did";
 
         @Override
         public dev.openfeature.sdk.Metadata getMetadata() {
@@ -66,7 +67,7 @@ class StepStrictnessTest {
         @Override
         public void initialize(EvaluationContext context) throws Exception {
             release.await();
-            throw new IllegalStateException("gave up, long after the step did");
+            throw new IllegalStateException(failure);
         }
 
         @Override
@@ -146,6 +147,25 @@ class StepStrictnessTest {
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("reported an error")
                     .hasMessageContaining("gave up, long after the step did");
+        } finally {
+            providerSteps(state).tearDown();
+        }
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("an error that carries no message still fails the step at once")
+    void anErrorWithoutAMessageIsAnError() {
+        StuckProvider failing = new StuckProvider();
+        failing.failure = null;
+        failing.release.countDown();
+        harness.provider = failing;
+        harness.readyTimeout = Duration.ofMinutes(5);
+        TckState state = new TckState();
+        try {
+            assertThatThrownBy(() -> providerSteps(state).createProvider("stable"))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("reported an error");
         } finally {
             providerSteps(state).tearDown();
         }

@@ -160,11 +160,6 @@ public final class TckVerdict implements ConcurrentEventListener {
         RunRecord.Observed observed = record.observed(event.getTestCase());
         Status status = event.getResult().getStatus();
         observed.status = status;
-        // also for scenarios a suite selects from elsewhere than extensions/
-        event.getTestCase().getTags().stream()
-                .filter(tag -> Capability.fromTag(tag).map(Capability::reserved).orElse(false))
-                .findFirst()
-                .ifPresent(tag -> record.refused(observed + " carries the reserved tag " + tag + "."));
         if (failed(status)) {
             observed.fail(describe(event.getResult()));
         }

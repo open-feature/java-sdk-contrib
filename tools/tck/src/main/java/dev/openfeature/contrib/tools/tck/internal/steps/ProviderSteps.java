@@ -147,7 +147,8 @@ public class ProviderSteps extends AbstractSteps {
 
         AtomicReference<String> error = new AtomicReference<>();
         if (waitForReady) {
-            state.client.onProviderError(details -> error.set(details.getMessage()));
+            // an event may carry no message; "null" still says that an error was reported
+            state.client.onProviderError(details -> error.set(String.valueOf(details.getMessage())));
         }
         // never setProviderAndWait: it cannot be bounded, and holds the API lock while it waits
         api.setProvider(domain, provider);
