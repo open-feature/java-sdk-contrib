@@ -1,6 +1,7 @@
 package dev.openfeature.contrib.tools.tck;
 
 import dev.openfeature.contrib.tools.tck.internal.TckSuiteListener;
+import io.cucumber.messages.types.Envelope;
 import io.cucumber.plugin.ConcurrentEventListener;
 import io.cucumber.plugin.event.EventPublisher;
 import io.cucumber.plugin.event.PickleStepTestStep;
@@ -28,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * nothing in it is for adopters to call.
  *
  * <p>The verdict is reached when the run has finished, after every hook, so that a failing hook is
- * part of it.
+ * part of it. A conformance report, if one is asked for, is written from that verdict.
  */
 public final class TckVerdict implements ConcurrentEventListener {
 
@@ -40,6 +41,10 @@ public final class TckVerdict implements ConcurrentEventListener {
     private static volatile TckVerdict current;
 
     private final RunRecord record = new RunRecord();
+
+    private final ConformanceReport report = ConformanceReport.requested();
+
+    private RunVerdict result;
 
     /** Created by Cucumber, once per run. */
     public TckVerdict() {
@@ -55,6 +60,17 @@ public final class TckVerdict implements ConcurrentEventListener {
         publisher.registerHandlerFor(TestStepFinished.class, this::stepFinished);
         publisher.registerHandlerFor(TestCaseFinished.class, this::caseFinished);
         publisher.registerHandlerFor(TestRunFinished.class, this::runFinished);
+        if (report != null) {
+            report.collect(publisher, () -> result.conformance == RunVerdict.Result.PASSED);
+            // the runner sends this after the event above; registered after the collector, so the
+            // results are complete when it arrives
+            publisher.registerHandlerFor(Envelope.class, envelope -> {
+                if (envelope.getTestRunFinished().isPresent()) {
+                    report.write(record, result);
+                    failUnlessPassed();
+                }
+            });
+        }
     }
 
     /**
@@ -73,6 +89,12 @@ public final class TckVerdict implements ConcurrentEventListener {
         RunRecord record = verdict.record;
         record.suite = harness.getClass().getName();
         record.configuration = harness.configuration();
+        // before anything that can refuse the run
+        if (verdict.report != null) {
+            verdict.report.remove(record.configuration);
+        }
+        Capability.requireDeclarable(harness.capabilities());
+        AdopterTags.requireValid(harness.getClass());
         record.claim(harness.capabilities());
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         ScenarioCatalogue.requireIntact(loader);
@@ -110,7 +132,20 @@ public final class TckVerdict implements ConcurrentEventListener {
     public static void backendStarted(BackendControl control) {
         TckVerdict verdict = current;
         if (verdict != null) {
-            verdict.record.backend = control.backendType().wireValue() + " (" + control.description() + ")";
+            verdict.record.backendType = control.backendType();
+            verdict.record.backendDescription = control.description();
+        }
+    }
+
+    /**
+     * Records what the provider under test calls itself.
+     *
+     * @param name the provider's metadata name
+     */
+    public static void providerRegistered(String name) {
+        TckVerdict verdict = current;
+        if (verdict != null && name != null && !name.trim().isEmpty()) {
+            verdict.record.provider = name;
         }
     }
 
@@ -149,6 +184,7 @@ public final class TckVerdict implements ConcurrentEventListener {
         if (event.getTestStep() instanceof PickleStepTestStep && record.isCanonical(event.getTestCase())) {
             String location = event.getTestStep().getCodeLocation();
             if (location != null && !location.startsWith(GLUE_PREFIX)) {
+                observed.foreignStep = true;
                 observed.fail("step '"
                         + ((PickleStepTestStep) event.getTestStep()).getStep().getText() + "' ran " + location
                         + " instead of the TCK's own definition");
@@ -178,11 +214,18 @@ public final class TckVerdict implements ConcurrentEventListener {
                 record.runFailed(adopters, describe(error));
             }
         }
-        RunVerdict verdict = RunVerdict.judge(record, EARLIER.get(record.suite));
-        EARLIER.put(record.suite, verdict);
-        print(verdict);
-        if (!verdict.passed()) {
-            throw new AssertionError(verdict.failureMessage());
+        result = RunVerdict.judge(record, EARLIER.get(record.suite));
+        EARLIER.put(record.suite, result);
+        print(result);
+        // with a report, the run fails once that is written
+        if (report == null) {
+            failUnlessPassed();
+        }
+    }
+
+    private void failUnlessPassed() {
+        if (!result.passed()) {
+            throw new AssertionError(result.failureMessage());
         }
     }
 

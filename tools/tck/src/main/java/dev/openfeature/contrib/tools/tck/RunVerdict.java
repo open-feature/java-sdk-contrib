@@ -33,6 +33,11 @@ final class RunVerdict {
     final List<String> conformanceFailures;
     final List<String> ownFailures;
     final List<String> noResult;
+    /** Whether the results can stand for the run, so that a conformance report may be written. */
+    final boolean reportable;
+    /** The known deviations that are not outdated. */
+    final List<KnownDeviation> deviations;
+
     private final List<String> report;
 
     private RunVerdict(
@@ -41,12 +46,16 @@ final class RunVerdict {
             List<String> conformanceFailures,
             List<String> ownFailures,
             List<String> noResult,
+            boolean reportable,
+            List<KnownDeviation> deviations,
             List<String> report) {
         this.conformance = conformance;
         this.ownTests = ownTests;
         this.conformanceFailures = conformanceFailures;
         this.ownFailures = ownFailures;
         this.noResult = noResult;
+        this.reportable = reportable;
+        this.deviations = deviations;
         this.report = report;
     }
 
@@ -79,9 +88,7 @@ final class RunVerdict {
         List<String> noResult = noResult(record);
         List<String> conformance = new ArrayList<>();
         List<String> own = new ArrayList<>();
-        if (noResult.isEmpty()) {
-            judgeCanonical(record, conformance);
-        }
+        final boolean complete = noResult.isEmpty() && judgeCanonical(record, conformance);
         final boolean hasOwnTests = record.hasOwnTests();
         final OwnTests ownTests = OwnTests.of(record, !noResult.isEmpty(), own);
         record.conformanceRunErrors.forEach(error -> conformance.add(outsideScenarios(error)));
@@ -110,9 +117,9 @@ final class RunVerdict {
         report.add("OpenFeature Provider TCK: " + record.configuration + " (" + record.suite + ")");
         report.add("  Conformance: " + conformanceResult.shown());
         report.add("  Own tests:   " + ownResult.shown() + ownTests.counts());
-        report.add("  Backend control: " + (record.backend == null ? "unknown, none started" : record.backend));
+        report.add("  Backend control: " + (record.backend() == null ? "unknown, none started" : record.backend()));
         // one of several backends can fail while another serves the run
-        if (record.backend != null && record.backendFailure != null) {
+        if (record.backend() != null && record.backendFailure != null) {
             report.add("  A backend failed to start: " + record.backendFailure);
         }
         noResult.forEach(reason -> report.add("  No result: " + reason));
@@ -130,7 +137,16 @@ final class RunVerdict {
             section(report, "Warnings", outdated(record));
         }
         report.add("");
-        return new RunVerdict(conformanceResult, ownResult, conformance, own, noResult, report);
+        // "failed" in a report means that the results show a failed scenario
+        boolean reportable = complete
+                && (conformance.isEmpty()
+                        || record.canonical.stream()
+                                .map(scenario -> record.observed.get(scenario.key()))
+                                .anyMatch(observed -> observed.failure != null));
+        List<KnownDeviation> current = record.deviations.stream()
+                .filter(deviation -> !isOutdated(record, deviation))
+                .collect(Collectors.toList());
+        return new RunVerdict(conformanceResult, ownResult, conformance, own, noResult, reportable, current, report);
     }
 
     private static String outsideScenarios(String error) {
@@ -143,25 +159,25 @@ final class RunVerdict {
                 + (deviation.issue == null ? "" : " (" + deviation.issue + ")");
     }
 
-    /** Deviations naming a basic scenario that ran and passed. One that did not run proves nothing. */
+    /** Warnings for the outdated deviations. */
     private static List<String> outdated(RunRecord record) {
-        List<String> warnings = new ArrayList<>();
-        for (KnownDeviation deviation : record.deviations) {
-            List<ScenarioCatalogue.Entry> named = record.canonical.stream()
-                    .filter(scenario -> scenario.name.equals(deviation.scenario))
-                    .collect(Collectors.toList());
-            boolean passed = !named.isEmpty()
-                    && named.stream()
-                            .map(scenario -> record.observed.get(scenario.key()))
-                            .allMatch(observed -> {
-                                return observed != null && observed.failure == null && observed.status == Status.PASSED;
-                            });
-            if (passed) {
-                warnings.add("the known deviation for \"" + deviation.scenario
-                        + "\" is outdated, the scenario passed; remove it");
-            }
-        }
-        return warnings;
+        return record.deviations.stream()
+                .filter(deviation -> isOutdated(record, deviation))
+                .map(deviation -> "the known deviation for \"" + deviation.scenario
+                        + "\" is outdated, the scenario passed; remove it")
+                .collect(Collectors.toList());
+    }
+
+    /** Whether it names a basic scenario that ran and passed. One that did not run proves nothing. */
+    private static boolean isOutdated(RunRecord record, KnownDeviation deviation) {
+        List<ScenarioCatalogue.Entry> named = record.canonical.stream()
+                .filter(scenario -> scenario.name.equals(deviation.scenario))
+                .collect(Collectors.toList());
+        return !named.isEmpty()
+                && named.stream()
+                        .map(scenario -> record.observed.get(scenario.key()))
+                        .allMatch(observed ->
+                                observed != null && observed.failure == null && observed.status == Status.PASSED);
     }
 
     private static void section(List<String> report, String title, List<String> lines) {
@@ -178,7 +194,7 @@ final class RunVerdict {
         } else if (record.canonical.isEmpty()) {
             reasons.add("the TCK's own steps did not run; leave cucumber.glue as the suite sets it");
         }
-        if (record.backend == null && record.backendFailure != null) {
+        if (record.backend() == null && record.backendFailure != null) {
             reasons.add("the backend did not start: " + record.backendFailure);
         }
         if (reasons.isEmpty() && record.observed.values().stream().allMatch(scenario -> scenario.status == null)) {
@@ -194,15 +210,20 @@ final class RunVerdict {
         return reasons;
     }
 
-    private static void judgeCanonical(RunRecord record, List<String> failures) {
+    /** Returns whether every canonical scenario ran as the TCK has it, or was not asked. */
+    private static boolean judgeCanonical(RunRecord record, List<String> failures) {
+        boolean complete = true;
         for (ScenarioCatalogue.Entry scenario : record.canonical) {
             RunRecord.Observed observed = record.observed.get(scenario.key());
             if (observed != null && observed.failure != null) {
+                complete &= !observed.foreignStep;
                 failures.add(scenario + " failed: " + observed.failure);
             } else if (observed == null || observed.status == null) {
+                complete = false;
                 failures.add(scenario + " did not run: it was not selected, or filtered out");
             } else if (observed.status != Status.PASSED
                     && (observed.gate == null || record.claimed.containsAll(scenario.capabilities()))) {
+                complete = false;
                 failures.add(scenario + " did not run: skipped by something other than the capability gate"
                         + (observed.skip == null ? "" : ": " + observed.skip));
             }
@@ -216,6 +237,7 @@ final class RunVerdict {
                 failures.add("claimed " + capability.tag() + ", but no canonical scenario of it ran");
             }
         }
+        return complete;
     }
 
     private static void capabilities(RunRecord record, List<String> report) {

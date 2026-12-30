@@ -37,6 +37,7 @@ tested, rules for declaring capabilities, known deviations, CI guidance). Tracki
   scenario can test, such as `@events` alone, is refused.
 - `KnownDeviation.tracked(null, ..)` and `untracked(null, ..)` become `trackedBasic(scenario, ..)` and
   `untrackedBasic(scenario, ..)`. A deviation can no longer name a claimed capability.
+- A deviation's `issue` has to be a URI; anything else, such as `#12`, is refused.
 - **Filtered or skipped canonical scenarios fail the run**, as do feature files of your own under
   `gherkin/`.
 - `tck.testFailureIgnore` is gone; remove it from your build.
@@ -266,7 +267,7 @@ public List<KnownDeviation> knownDeviations() {
 }
 ```
 
-- `summary` is required; use `untracked(..)` / `untrackedBasic(..)` without an issue.
+- `summary` is required, and an `issue` is a URI; use `untracked(..)` / `untrackedBasic(..)` without one.
 - Naming a claimed capability, or a scenario that is unknown or not a basic one, is refused before the
   run.
 - A deviation whose basic scenario passed is reported as outdated, with a warning to remove it.
@@ -302,6 +303,20 @@ provider needs no profile of its own.
 A run that does not pass fails the `tck` build, and there is no property to turn that off. A provider
 with a defect leaves the capability unclaimed and records a known deviation; a failing basic scenario
 stays failing. Whether a red check blocks a merge is your repository's decision.
+
+## Conformance report
+
+Set `TCK_REPORT_DIR` (or `-Dtck.report.dir=...`) and each suite writes two files, in the form of the
+specification's [report schema](https://github.com/open-feature/spec/pull/425):
+
+- `<configuration>.json`: provider, SDK, TCK and spec revision, how the backend was driven, the
+  claimed capabilities, `conformance` (`passed` or `failed`) and the known deviations;
+- `<configuration>.ndjson`: the results as [Cucumber Messages](https://github.com/cucumber/messages),
+  for the canonical scenarios only.
+
+A report is about conformance. Your own scenarios are not in it, so the command can fail while the
+report says `passed`. A partial run or one with no result writes none, and removes an earlier one.
+Two suites writing into one directory need different `configuration()` names.
 
 ## Extensions
 
