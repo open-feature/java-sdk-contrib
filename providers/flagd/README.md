@@ -387,12 +387,10 @@ JRE 11 and JRE 25 legs, so the three suites run there as flagd's e2e tests, behi
 on JDK 21 as well; flagd does not set `tck.testFailureIgnore`, so it fails there too. Set it to `true`
 in this module's pom, or pass `-Dtck.testFailureIgnore=true`, to report failures without failing.
 
-On `flagd-testbed` v4.0.0-beta.2 the suites execute 336 scenarios over gRPC (RPC), 391
+On `flagd-testbed` v4.0.0-beta.5 the suites execute 383 scenarios over gRPC (RPC), 391
 in-process and 363 from a file, and all of them pass. The rest of the 520 each suite discovers is
 skipped by tag, capability or name; `@ext-config`, which `ConfigCucumberTest` runs instead, is the
-largest group. RPC also skips `@resolve`: flagd does the evaluating there, and the testbed image has
-flagd v0.19.0, which has no `resolve` operator. It needs flagd v0.20.0, which testbed v4.0.0-beta.4
-has.
+largest group.
 
 The file resolver reads its ruleset off the disk, so `FileTest` has the testbed write it to a
 bind-mounted directory (`composeEnvironment()` sets `FLAGS_DIR`) and points the provider at
