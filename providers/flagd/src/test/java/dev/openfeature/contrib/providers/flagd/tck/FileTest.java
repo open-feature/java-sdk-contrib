@@ -8,6 +8,7 @@ import dev.openfeature.contrib.tools.tck.TckExcludeTags;
 import dev.openfeature.contrib.tools.tck.TckIncludeTags;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -88,18 +89,30 @@ public class FileTest extends AbstractResolverTest {
     /**
      * {@inheritDoc}
      *
-     * <p>{@link AbstractResolverTest#capabilities()} minus {@link Capability#STALE}. The provider can
-     * go stale here, but the only outage the control API can stage is stopping flagd's listeners, and
-     * a file already on disk survives that, so nothing would cause the stale event the scenario waits
-     * for.
+     * <p>The claims of {@link AbstractResolverTest#capabilities()} without {@link Capability#STALE}.
+     * The provider can go stale here, but the only outage the control API can stage is stopping
+     * flagd's listeners, and a file already on disk survives that, so nothing would cause the stale
+     * event the scenario waits for.
      *
-     * <p>{@link Capability#CONFIGURATION_CHANGE} is declared: the control API rewrites the files in
+     * <p>{@link Capability#CONFIGURATION_CHANGE} is claimed: the control API rewrites the files in
      * the mounted volume, so the change reaches this provider through {@link #POLL_INTERVAL_MS}
      * rather than over a stream.
      */
     @Override
     public Set<Capability> capabilities() {
-        return Capability.declarableExcept(Capability.REINITIALIZATION, Capability.STALE);
+        return EnumSet.of(
+                Capability.LIFECYCLE,
+                Capability.EVENTS,
+                Capability.CONFIGURATION_CHANGE,
+                Capability.UNAVAILABLE_INIT,
+                Capability.OBJECT,
+                Capability.VARIANTS,
+                Capability.DISABLED_FLAGS,
+                Capability.NUMERIC_COERCION,
+                Capability.STRING_TYPING,
+                Capability.FULLY_TYPED_VALUES,
+                Capability.TARGETING,
+                Capability.STANDARD_REASONS);
     }
 
     /**

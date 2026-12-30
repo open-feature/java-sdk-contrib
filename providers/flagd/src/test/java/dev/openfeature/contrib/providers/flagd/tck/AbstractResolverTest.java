@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -177,18 +178,30 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
     /**
      * {@inheritDoc}
      *
-     * <p>Everything declarable except {@link Capability#REINITIALIZATION}, which is a fact about the
-     * provider rather than a defect in it: {@code shutdown()} never clears {@code isInitialized}, so a
-     * later {@code initialize()} returns at its first check without rebuilding the resolver, the
-     * {@code shutdownNow()}'d channel or the terminated executors. A shut-down flagd provider is
-     * terminally shut down. {@link FileTest} narrows this further, for the reason it gives.
-     *
-     * <p>{@link Capability#declarableExcept} and not {@code EnumSet.complementOf}, whose complement
-     * would include reserved tags the suite refuses at startup.
+     * <p>Each claim is listed, so a capability added to the suite later is not claimed by accident.
+     * Two are missing. {@link Capability#REINITIALIZATION} is a choice the provider makes:
+     * {@code shutdown()} never clears {@code isInitialized}, so a later {@code initialize()} returns
+     * at its first check without rebuilding the resolver, the {@code shutdownNow()}'d channel or the
+     * terminated executors. A shut-down flagd provider is terminally shut down.
+     * {@link Capability#LARGE_INTEGERS} cannot be expressed by the Java SDK. {@link FileTest} claims
+     * one fewer, for the reason it gives.
      */
     @Override
     public Set<Capability> capabilities() {
-        return Capability.declarableExcept(Capability.REINITIALIZATION);
+        return EnumSet.of(
+                Capability.LIFECYCLE,
+                Capability.EVENTS,
+                Capability.STALE,
+                Capability.CONFIGURATION_CHANGE,
+                Capability.UNAVAILABLE_INIT,
+                Capability.OBJECT,
+                Capability.VARIANTS,
+                Capability.DISABLED_FLAGS,
+                Capability.NUMERIC_COERCION,
+                Capability.STRING_TYPING,
+                Capability.FULLY_TYPED_VALUES,
+                Capability.TARGETING,
+                Capability.STANDARD_REASONS);
     }
 
     /**
