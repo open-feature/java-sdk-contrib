@@ -18,7 +18,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -378,6 +380,62 @@ class RunVerdictTest {
         TckVerdict.forgetEarlierAttempts();
         Scripted.aborted.add(RESOLVE_VALUES);
         assertThat(run().report()).noneMatch(line -> line.contains("outdated"));
+    }
+
+    @Test
+    @DisplayName("without feature files of the adopter's there is one result only")
+    void noExtensionFilesNoSecondResult() throws Exception {
+        Scripted.failingAfterAll = true;
+
+        RunVerdict verdict = runWithoutExtensionFiles(ScriptedSuiteFixture.class);
+
+        assertThat(verdict.ownTests).isEqualTo(RunVerdict.Result.NONE);
+        assertThat(verdict.report()).contains("  Own tests:   none configured");
+        assertThat(verdict.conformanceFailures).singleElement().asString().contains("an adopter's suite hook failed");
+    }
+
+    @Test
+    @DisplayName("a suite that selects extension scenarios and finds no file fails the own tests")
+    void configuredExtensionsThatAreMissingFail() throws Exception {
+        RunVerdict verdict = runWithoutExtensionFiles(NothingSelectedSuiteFixture.class);
+
+        assertThat(verdict.conformance).isEqualTo(RunVerdict.Result.PASSED);
+        assertThat(verdict.ownFailures).singleElement().asString().contains("no feature file is found");
+    }
+
+    @Test
+    @DisplayName("a step definition Cucumber refuses, with no feature file, gives no result")
+    void aBrokenStepDefinitionIsAConfigurationError() throws Exception {
+        RunVerdict verdict = runWithoutExtensionFiles(BrokenStepSuiteFixture.class);
+
+        assertThat(verdict.conformance).isEqualTo(RunVerdict.Result.NO_RESULT);
+        assertThat(verdict.ownTests).isEqualTo(RunVerdict.Result.NONE);
+        assertThat(verdict.noResult).anyMatch(line -> line.contains("Duplicate step definitions"));
+    }
+
+    /** Runs a suite as if only the TCK's own {@code extensions/} directory were on the classpath. */
+    private static RunVerdict runWithoutExtensionFiles(Class<?> suite) throws Exception {
+        ClassLoader original = Thread.currentThread().getContextClassLoader();
+        ClassLoader hiding = new ClassLoader(original) {
+            @Override
+            public Enumeration<URL> getResources(String name) throws IOException {
+                List<URL> resources = Collections.list(super.getResources(name));
+                if (name.startsWith(ProviderTck.EXTENSIONS)) {
+                    resources.removeIf(url -> url.getPath().contains("test-classes"));
+                }
+                return Collections.enumeration(resources);
+            }
+        };
+        try {
+            Thread.currentThread().setContextClassLoader(hiding);
+            LauncherFactory.create()
+                    .execute(LauncherDiscoveryRequestBuilder.request()
+                            .selectors(DiscoverySelectors.selectClass(suite))
+                            .build());
+        } finally {
+            Thread.currentThread().setContextClassLoader(original);
+        }
+        return TckVerdict.lastVerdictOf(suite);
     }
 
     private static void breakBooleanFlag() {

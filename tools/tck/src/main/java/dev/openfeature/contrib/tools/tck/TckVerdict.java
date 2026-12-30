@@ -80,6 +80,8 @@ public final class TckVerdict implements ConcurrentEventListener {
         DeclarationChecks.requireExplainable(deviations, record.claimed, canonical);
         record.deviations = deviations;
         record.canonical.addAll(canonical);
+        record.selectsExtensions = !AdopterTags.included(harness.getClass()).isEmpty()
+                || !AdopterTags.excluded(harness.getClass()).isEmpty();
         record.extensions = ScenarioCatalogue.extensions(loader);
     }
 
@@ -161,9 +163,12 @@ public final class TckVerdict implements ConcurrentEventListener {
     private void runFinished(TestRunFinished event) {
         current = null;
         Result result = event.getResult();
-        if (result.getStatus() == Status.FAILED && !record.anyScenarioFailed()) {
+        Throwable error = result.getError();
+        if (result.getStatus() == Status.FAILED && isCucumbers(error)) {
+            // Cucumber's own complaint about the glue, such as a step defined twice
+            record.refused("a step definition could not be loaded: " + describe(result));
+        } else if (result.getStatus() == Status.FAILED && !record.anyScenarioFailed()) {
             // nothing but a hook around the whole run is left to have failed
-            Throwable error = result.getError();
             boolean adopters = error != null
                     && Arrays.stream(error.getStackTrace())
                             .anyMatch(frame -> frame.getClassName().startsWith(ProviderTck.EXTENSION_GLUE + "."));
@@ -175,6 +180,13 @@ public final class TckVerdict implements ConcurrentEventListener {
         if (!verdict.passed()) {
             throw new AssertionError(verdict.failureMessage());
         }
+    }
+
+    // several failures of the run come wrapped in Cucumber's composite, which says nothing by itself
+    private static boolean isCucumbers(Throwable error) {
+        return error != null
+                && error.getClass().getName().startsWith("io.cucumber.")
+                && !error.getClass().getSimpleName().equals("CompositeCucumberException");
     }
 
     // stdout and not a logger: the result is shown whether or not the adopter has a logging backend

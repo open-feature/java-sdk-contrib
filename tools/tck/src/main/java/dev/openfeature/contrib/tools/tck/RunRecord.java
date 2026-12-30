@@ -57,6 +57,9 @@ final class RunRecord {
     final Map<String, Observed> observed = new ConcurrentHashMap<>();
 
     List<KnownDeviation> deviations = new ArrayList<>();
+    /** Whether the suite selects extension scenarios by tag, and so expects there to be some. */
+    boolean selectsExtensions;
+
     String backend;
     String backendFailure;
     String refusal;
@@ -87,6 +90,18 @@ final class RunRecord {
                 TckVerdict.key(testCase),
                 key -> new Observed(
                         testCase.getUri().toString(), testCase.getLocation().getLine(), testCase.getName()));
+    }
+
+    /**
+     * Whether the provider configures scenarios of its own, without which there is no own-tests
+     * result: there is a feature file, a scenario that is not canonical ran, or the suite selects
+     * extension scenarios by tag.
+     */
+    boolean hasOwnTests() {
+        return selectsExtensions
+                || !extensions.scenarios.isEmpty()
+                || !extensions.withoutScenario.isEmpty()
+                || !notCanonical().isEmpty();
     }
 
     boolean isCanonical(TestCase testCase) {

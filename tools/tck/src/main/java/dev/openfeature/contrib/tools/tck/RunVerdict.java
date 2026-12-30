@@ -24,7 +24,7 @@ final class RunVerdict {
         NONE;
 
         String shown() {
-            return name().replace('_', ' ');
+            return this == NONE ? "none configured" : name().replace('_', ' ');
         }
     }
 
@@ -82,13 +82,15 @@ final class RunVerdict {
         if (noResult.isEmpty()) {
             judgeCanonical(record, conformance);
         }
+        final boolean hasOwnTests = record.hasOwnTests();
         final OwnTests ownTests = OwnTests.of(record, !noResult.isEmpty(), own);
         // with no result there is nothing to add: the run's own error is the reason already given
         if (record.conformanceHookFailure != null && noResult.isEmpty()) {
             conformance.add("a hook around the run failed: " + record.conformanceHookFailure);
         }
         if (record.ownHookFailure != null) {
-            own.add("a hook around the run failed: " + record.ownHookFailure);
+            // without scenarios of the adopter's there is no second result for it to fail
+            (hasOwnTests ? own : conformance).add("a hook around the run failed: " + record.ownHookFailure);
         }
         if (earlier != null && earlier.conformance != Result.PASSED) {
             conformance.add("an earlier attempt in this JVM did not pass; a rerun does not change a result");
@@ -100,7 +102,7 @@ final class RunVerdict {
         Result ownResult;
         if (!own.isEmpty()) {
             ownResult = Result.FAILED;
-        } else if (!ownTests.present) {
+        } else if (!hasOwnTests) {
             ownResult = Result.NONE;
         } else {
             ownResult = noResult.isEmpty() ? Result.PASSED : Result.NO_RESULT;
@@ -265,7 +267,6 @@ final class RunVerdict {
     /** The adopter's side of a run. */
     private static final class OwnTests {
 
-        private boolean present;
         private int passed;
         private int failed;
         private final List<String> gated = new ArrayList<>();
@@ -274,7 +275,6 @@ final class RunVerdict {
         private static OwnTests of(RunRecord record, boolean noResult, List<String> failures) {
             OwnTests own = new OwnTests();
             for (RunRecord.Observed scenario : record.notCanonical().values()) {
-                own.present = true;
                 if (scenario.failure != null) {
                     own.failed++;
                     failures.add(scenario + " failed: " + scenario.failure);
@@ -290,11 +290,15 @@ final class RunVerdict {
                             .add(scenario.toString());
                 }
             }
-            record.extensions.withoutScenario.forEach(file -> {
-                own.present = true;
-                failures.add(file + " has no scenario");
-            });
-            own.present |= !record.extensions.scenarios.isEmpty();
+            record.extensions.withoutScenario.forEach(file -> failures.add(file + " has no scenario"));
+            if (!noResult
+                    && record.selectsExtensions
+                    && record.extensions.scenarios.isEmpty()
+                    && record.extensions.withoutScenario.isEmpty()
+                    && record.notCanonical().isEmpty()) {
+                failures.add("no feature file is found under " + ProviderTck.EXTENSIONS
+                        + "/, though the suite selects extension scenarios by tag");
+            }
             // a suite that has scenarios of its own and ran none of them has tested nothing
             boolean allUnclaimed =
                     !record.extensions.scenarios.isEmpty() && own.gated.size() >= record.extensions.scenarios.size();
@@ -319,7 +323,7 @@ final class RunVerdict {
         }
 
         private String counts() {
-            return present ? " (" + passed + " passed, " + failed + " failed)" : "";
+            return passed + failed == 0 ? "" : " (" + passed + " passed, " + failed + " failed)";
         }
     }
 }

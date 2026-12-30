@@ -143,13 +143,14 @@ Overridable on `ContainerizedProviderTckTest`; names and defaults match every la
 
 ## When a run passes
 
-A run tests one configuration of a provider, one suite class, and gives two results. The command
-fails when either one does:
+A run tests one configuration of a provider, one suite class, and gives two results, the second only
+if the provider configures scenarios of its own: there is a feature file under `extensions/`, or the
+suite selects extension scenarios by tag. The command fails when either one does:
 
 | Result | Fails when |
 | --- | --- |
 | **Conformance** | a basic scenario (one without a capability tag) failed or did not run; a scenario of claimed capabilities failed or did not run; or a claimed capability had no canonical scenario that ran |
-| **Own tests** | a scenario under `extensions/` failed or has an undefined step, a feature file has no scenario, or none of the extension scenarios ran |
+| **Own tests** | a scenario under `extensions/` failed or has an undefined step, a feature file does not load or has no scenario, none of the extension scenarios ran, or the suite selects some by tag and no feature file is found |
 
 Both are printed after every run, passed or not, with the backend control and the capabilities in
 three groups: claimed, not claimed (marking those with a `MUST` behind them) and not expressible in
@@ -174,6 +175,8 @@ OpenFeature Provider TCK: multi-provider (dev.openfeature.contrib.tools.tck.Mult
   `rerunFailingTestsCount`) does not undo an earlier attempt.
 - `NO RESULT` also fails the command: the setup was refused, the backend did not start, nothing ran,
   or a file of yours under `gherkin/` adds to or replaces the canonical set.
+- A step definition Cucumber cannot load, such as the same pattern twice, is a configuration error:
+  `NO RESULT`.
 - Canonical steps are bound to the TCK's own definitions. A step of yours that also matches one makes
   the scenario fail as ambiguous.
 
