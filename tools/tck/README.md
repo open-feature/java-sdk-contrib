@@ -141,6 +141,47 @@ Overridable on `ContainerizedProviderTckTest`; names and defaults match every la
 - `BackendControl.backendType()` states what drove the run: `BackendType.HTTP`, `IN_PROCESS`, or
   `CUSTOM`, which is the default for a control the TCK does not ship.
 
+## When a run passes
+
+A run tests one configuration of a provider, one suite class, and gives two results. The command
+fails when either one does:
+
+| Result | Fails when |
+| --- | --- |
+| **Conformance** | a basic scenario (one without a capability tag) failed or did not run; a scenario of claimed capabilities failed or did not run; or a claimed capability had no canonical scenario that ran |
+| **Own tests** | a scenario under `extensions/` failed or has an undefined step, a feature file has no scenario, or none of the extension scenarios ran |
+
+Both are printed after every run, passed or not, with the backend control and the capabilities in
+three groups: claimed, not claimed (marking those with a `MUST` behind them) and not expressible in
+Java:
+
+```
+OpenFeature Provider TCK: multi-provider (dev.openfeature.contrib.tools.tck.MultiProviderTckTest)
+  Conformance: PASSED
+  Own tests:   PASSED (1 passed, 0 failed)
+  Backend control: in-process (in-process control of InMemoryProvider)
+  Basics: 21 passed, 0 failed, 0 not run
+  Claimed:
+    @object: 5 passed, 0 failed, 0 not run
+  Not claimed:
+    @lifecycle: 6 scenarios not run; MUST behind it: requirements 2.8.2 and 2.8.3
+```
+
+- Only the capability gate may skip a canonical scenario. One removed by `cucumber.filter.*`, a
+  selector or a hook of yours did not run, so a partial run never passes. That includes running a
+  single canonical scenario from an IDE: it runs, and the suite then fails.
+- A failure stays a failure: a failing hook counts, and a rerun in the same JVM (Surefire's
+  `rerunFailingTestsCount`) does not undo an earlier attempt.
+- `NO RESULT` also fails the command: the setup was refused, the backend did not start, nothing ran,
+  or a file of yours under `gherkin/` adds to or replaces the canonical set.
+- Canonical steps are bound to the TCK's own definitions. A step of yours that also matches one makes
+  the scenario fail as ambiguous.
+
+**What the TCK cannot detect.** The verdict is reached inside a suite that runs. A build that does not
+run your suite at all, for instance `-Dtest` naming something else, `-DskipTests` or an excluded
+directory, prints nothing and fails nothing. Have CI require the `Conformance:` line it expects, or
+check the executed counts.
+
 ## Capabilities
 
 Nothing is claimed by default. A provider claims the capabilities it supports, one by one, and each
@@ -215,14 +256,17 @@ gets its own harness and its own stack, so scenarios no longer share backend sta
 steps block: left uncapped against flagd the pool grew to 18 threads and started 18 stacks. Capped at
 four it ran the two suites in 53s against 83s serial, for eight stacks.
 
+Claims, the failures of a run and the capabilities it did not ask are all in the block printed at the
+end of each suite (see "When a run passes").
+
 Put the adoption in its own `tck` test package (e.g. `.../providers/flagd/tck/`, a sibling of `e2e`)
 and keep the `*Test` suffix for Surefire. The root pom does the rest: it excludes
 `**/providers/*/tck/*.java` from every other build, and its `tck` profile runs only that package. A
 provider needs no profile of its own.
 
-A failing scenario fails the `tck` build, and there is no property to turn that off. A provider with
-a defect withholds the capability and records a known deviation; a failing mandatory scenario stays
-failing. Whether a red check blocks a merge is your repository's decision.
+A run that does not pass fails the `tck` build, and there is no property to turn that off. A provider
+with a defect leaves the capability unclaimed and records a known deviation; a failing basic scenario
+stays failing. Whether a red check blocks a merge is your repository's decision.
 
 ## Extensions
 
@@ -239,7 +283,7 @@ src/test/java/openfeature/tck/extensions/FractionalSteps.java   // package openf
   `BackendControl`). Don't build your own client; it would resolve against a provider the suite never
   registered.
 - Step classes and step methods must be `public`; otherwise Cucumber reports scenarios as undefined.
-- Don't put files under `gherkin/`; a same-named file would silently shadow a canonical one.
+- Don't put files under `gherkin/`; one that adds to or replaces the canonical set gives no result.
 - Unknown tags are tolerated in `extensions/` (select by them with the annotations below) but fail
   the run in `gherkin/`.
 - `ProviderTck` exposes `EXTENSIONS`, `EXTENSION_GLUE` and `ALL_GLUE` for custom
@@ -268,8 +312,8 @@ public class InProcessTest extends AbstractResolverTest { ... }
   superclasses add up.
 - Canonical scenarios are exempt. Capability tags are refused, at suite start and per scenario;
   they are claimed through `capabilities()`.
-- `-Dcucumber.filter.tags` still works alongside them; a filtered scenario is absent from the report
-  rather than skipped.
+- `-Dcucumber.filter.tags` still works alongside them, but a canonical scenario it removes did not
+  run, and fails the run.
 
 ## Java notes
 

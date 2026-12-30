@@ -60,7 +60,7 @@ class DeclarationApiTest {
         assertThat(aborted)
                 .hasMessageContaining("VARIANTS")
                 .hasMessageContaining("@variants")
-                .hasMessageContaining("does not declare");
+                .hasMessageContaining("not claimed");
     }
 
     @Test
@@ -124,13 +124,13 @@ class DeclarationApiTest {
                 () -> Capability.requireDeclared(Arrays.asList("@large-integers"), Capability.declarable()),
                 TestAbortedException.class);
 
-        assertThat(undeclared).hasMessageContaining("provider does not declare capability");
+        assertThat(undeclared).hasMessageContaining("not claimed: VARIANTS");
         assertThat(unaskable)
                 .hasMessageContaining("the Java SDK cannot express capability LARGE_INTEGERS")
                 .hasMessageContaining("Client.getIntegerDetails")
                 .as("not the provider's decision, and the reason has to say so")
                 .hasMessageContaining("not the provider under test declining");
-        assertThat(unaskable.getMessage()).doesNotContain("provider does not declare");
+        assertThat(unaskable.getMessage()).doesNotContain("not claimed");
 
         // inexpressible reason wins regardless of declaration
         TestAbortedException evenIfSomehowDeclared = catchThrowableOfType(
@@ -167,7 +167,7 @@ class DeclarationApiTest {
         assertThat(aborted)
                 .hasMessageContaining("REINITIALIZATION")
                 .hasMessageContaining("@reinitialization")
-                .hasMessageContaining("does not declare");
+                .hasMessageContaining("not claimed");
     }
 
     @Test

@@ -207,12 +207,13 @@ public enum Capability {
      *
      * @param source the scenario's feature file, as Cucumber reports it, or {@code null} if unknown
      * @param tags the scenario's Gherkin tags, including the leading at-sign
-     * @param declared the capabilities the provider declares
+     * @param declared the capabilities the provider claims
      * @throws IllegalStateException if a tag is reserved, or a canonical scenario has an unknown tag
-     * @throws TestAbortedException if a tag gates an inexpressible or an undeclared capability
+     * @throws TestAbortedException if a tag gates a capability that is inexpressible or not claimed
      */
     public static void requireDeclared(URI source, Collection<String> tags, Set<Capability> declared) {
         requireValidVocabulary(source, tags);
+        List<String> unclaimed = new ArrayList<>();
         for (String tag : tags) {
             Optional<Capability> found = fromTag(tag);
             if (!found.isPresent()) {
@@ -221,14 +222,35 @@ public enum Capability {
             }
             Capability capability = found.get();
             if (capability.inexpressible()) {
-                throw new TestAbortedException("Skipped: the Java SDK cannot express capability "
-                        + capability.name() + " (tag " + tag + "); " + capability.inexpressibleBecause()
+                throw new CapabilityGateSkip("Skipped: the Java SDK cannot express capability " + capability.name()
+                        + " (tag " + tag + "); " + capability.inexpressibleBecause()
                         + "; not the provider under test declining.");
             }
             if (!declared.contains(capability)) {
-                throw new TestAbortedException("Skipped: provider does not declare capability " + capability.name()
-                        + " (tag " + tag + "). Declared capabilities: " + declared);
+                unclaimed.add(capability.name() + " (" + tag + ")");
             }
+        }
+        if (!unclaimed.isEmpty()) {
+            throw new CapabilityGateSkip("Skipped: not claimed: " + String.join(", ", unclaimed) + ".");
+        }
+    }
+
+    /**
+     * The requirements the specification makes a {@code MUST} of that are only tested behind this
+     * capability.
+     *
+     * @return the requirements, or {@code null} when there are none
+     */
+    String mustBehind() {
+        switch (this) {
+            case LIFECYCLE:
+                return "requirements 2.8.2 and 2.8.3";
+            case UNAVAILABLE_INIT:
+                return "requirement 2.8.3";
+            case OBJECT:
+                return "requirement 2.2.2.1";
+            default:
+                return null;
         }
     }
 
