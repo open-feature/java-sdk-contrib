@@ -219,6 +219,24 @@ class RunVerdictTest {
     }
 
     @Test
+    @DisplayName("own scenarios of which the gate skipped one are not a failure, though none ran")
+    void oneGatedOwnScenarioIsEnough(@TempDir Path directory) throws Exception {
+        feature(
+                directory,
+                "gated.feature",
+                "@no-scenario-carries-this @object\n"
+                        + "Feature: gated\n"
+                        + "  Scenario: an own scenario behind a capability that is not claimed\n"
+                        + "    Given a stable provider\n");
+
+        RunVerdict verdict = runWith(directory, NothingSelectedSuiteFixture.class);
+
+        assertThat(verdict.ownTests).isEqualTo(RunVerdict.Result.PASSED);
+        assertThat(verdict.report())
+                .anyMatch(line -> line.contains("an own scenario behind a capability") && line.contains("not claimed"));
+    }
+
+    @Test
     @DisplayName("a failing own scenario and an undefined own step fail the own tests only")
     void ownFailuresStayOwn(@TempDir Path directory) throws Exception {
         feature(
@@ -470,10 +488,21 @@ class RunVerdictTest {
 
     /** Runs the fixture with another classpath root, as an adopter's test resources would be one. */
     private static RunVerdict runWith(Path root) throws IOException {
+        return runWith(root, ScriptedSuiteFixture.class);
+    }
+
+    private static RunVerdict runWith(Path root, Class<?> suite) throws IOException {
         ClassLoader original = Thread.currentThread().getContextClassLoader();
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, original)) {
             Thread.currentThread().setContextClassLoader(loader);
-            return run();
+            if (suite == ScriptedSuiteFixture.class) {
+                return run();
+            }
+            LauncherFactory.create()
+                    .execute(LauncherDiscoveryRequestBuilder.request()
+                            .selectors(DiscoverySelectors.selectClass(suite))
+                            .build());
+            return TckVerdict.lastVerdictOf(suite);
         } finally {
             Thread.currentThread().setContextClassLoader(original);
         }

@@ -298,10 +298,12 @@ final class RunVerdict {
                 failures.add("no feature file is found under " + ProviderTck.EXTENSIONS
                         + "/, though the suite selects extension scenarios by tag");
             }
-            // a suite that has scenarios of its own and ran none of them has tested nothing
-            boolean allUnclaimed =
-                    !record.extensions.scenarios.isEmpty() && own.gated.size() >= record.extensions.scenarios.size();
-            if (!noResult && !record.extensions.scenarios.isEmpty() && own.passed + own.failed == 0 && !allUnclaimed) {
+            // a suite that has scenarios of its own and ran none of them has tested nothing, unless the
+            // capability gate is why: then the claims say what was not asked
+            if (!noResult
+                    && !record.extensions.scenarios.isEmpty()
+                    && own.passed + own.failed == 0
+                    && own.gated.isEmpty()) {
                 failures.add("none of the " + count(record.extensions.scenarios.size()) + " under "
                         + ProviderTck.EXTENSIONS + "/ ran");
             }

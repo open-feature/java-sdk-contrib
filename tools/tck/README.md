@@ -150,7 +150,7 @@ suite selects extension scenarios by tag. The command fails when either one does
 | Result | Fails when |
 | --- | --- |
 | **Conformance** | a basic scenario (one without a capability tag) failed or did not run; a scenario of claimed capabilities failed or did not run; or a claimed capability had no canonical scenario that ran |
-| **Own tests** | a scenario under `extensions/` failed or has an undefined step, a feature file does not load or has no scenario, none of the extension scenarios ran, or the suite selects some by tag and no feature file is found |
+| **Own tests** | a scenario under `extensions/` failed or has an undefined step, a feature file does not load or has no scenario, no extension scenario ran and none was skipped as not claimed, or the suite selects some by tag and no feature file is found |
 
 Both are printed after every run, passed or not, with the backend control and the capabilities in
 three groups: claimed, not claimed (marking those with a `MUST` behind them) and not expressible in
