@@ -227,6 +227,22 @@ class RunVerdictTest {
     }
 
     @Test
+    @DisplayName("an extension file that does not parse fails the own tests, and the canonical set runs")
+    void aBrokenFeatureFileIsAnOwnFailure(@TempDir Path directory) throws Exception {
+        feature(directory, "broken.feature", "Feature: broken\n  Scenario: s\n    Given a step\n  nonsense \"\"\"\n");
+
+        RunVerdict verdict = runWith(directory);
+
+        assertThat(verdict.conformance).isEqualTo(RunVerdict.Result.PASSED);
+        assertThat(verdict.ownTests).isEqualTo(RunVerdict.Result.FAILED);
+        assertThat(verdict.ownFailures)
+                .singleElement()
+                .asString()
+                .contains("extensions/broken.feature does not load")
+                .contains("Failed to parse");
+    }
+
+    @Test
     @DisplayName("a feature file of the adopter's without a scenario fails the own tests")
     void aFeatureWithoutScenariosIsNotAPass(@TempDir Path directory) throws Exception {
         feature(directory, "empty.feature", "Feature: nothing yet\n");

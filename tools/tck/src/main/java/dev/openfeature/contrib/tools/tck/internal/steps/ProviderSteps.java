@@ -10,6 +10,7 @@ import dev.openfeature.contrib.tools.tck.Capability;
 import dev.openfeature.contrib.tools.tck.ProviderTck;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
 import dev.openfeature.contrib.tools.tck.TckState;
+import dev.openfeature.contrib.tools.tck.internal.ExtensionFeatureParser;
 import dev.openfeature.sdk.FeatureProvider;
 import dev.openfeature.sdk.Metadata;
 import dev.openfeature.sdk.NoOpProvider;
@@ -199,6 +200,17 @@ public class ProviderSteps extends AbstractSteps {
     @Given("a {} provider with {string} configuration")
     public void createProviderWithConfiguration(String flavour, String configuration) {
         createProvider(flavour, configuration);
+    }
+
+    /**
+     * The step of the scenario that stands in for an extension feature file Cucumber could not
+     * parse; see {@link ExtensionFeatureParser}.
+     *
+     * @param why the parser's message
+     */
+    @Given(ExtensionFeatureParser.LOAD_FAILURE_STEP)
+    public void theExtensionFileCouldNotBeLoaded(String why) {
+        throw new AssertionError(why);
     }
 
     /**

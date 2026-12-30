@@ -295,6 +295,11 @@ src/test/java/openfeature/tck/extensions/FractionalSteps.java   // package openf
   registered.
 - Step classes and step methods must be `public`; otherwise Cucumber reports scenarios as undefined.
 - Don't put files under `gherkin/`; one that adds to or replaces the canonical set gives no result.
+- A file under `extensions/` that does not parse fails the own tests, naming the file and the parser's
+  message; the canonical scenarios still run. (The TCK registers a Cucumber `FeatureParser` for this;
+  every other file is left to Cucumber's own.)
+- A feature file without a scenario, or a suite whose extension scenarios were all deselected, fails
+  the own tests.
 - Unknown tags are tolerated in `extensions/` (select by them with the annotations below) but fail
   the run in `gherkin/`.
 - `ProviderTck` exposes `EXTENSIONS`, `EXTENSION_GLUE` and `ALL_GLUE` for custom
