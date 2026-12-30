@@ -182,6 +182,7 @@ public class ProviderSteps extends AbstractSteps {
     public void theProviderIsShutDown() {
         FeatureProvider provider = requireProvider();
         long started = System.nanoTime();
+        state.providerCalled = true;
         try {
             provider.shutdown();
         } catch (RuntimeException e) {
@@ -199,6 +200,7 @@ public class ProviderSteps extends AbstractSteps {
     @When("the provider is initialized again")
     public void theProviderIsInitializedAgain() {
         FeatureProvider provider = requireProvider();
+        state.providerCalled = true;
         try {
             provider.initialize(state.context);
         } catch (Exception e) {

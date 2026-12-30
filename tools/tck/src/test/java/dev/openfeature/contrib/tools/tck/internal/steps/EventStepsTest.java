@@ -10,6 +10,7 @@ import dev.openfeature.contrib.tools.tck.ProviderEventRecord;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
 import dev.openfeature.contrib.tools.tck.TckState;
 import dev.openfeature.sdk.FeatureProvider;
+import dev.openfeature.sdk.OpenFeatureAPI;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,13 +53,22 @@ class EventStepsTest {
         return new EventSteps(state, harness, harness.backendControl());
     }
 
+    /** Steps that have registered the handler an ordering question needs, and nothing else. */
+    private static EventSteps stepsListeningForErrors(TckState state) {
+        EventSteps steps = stepsWith(state);
+        state.client = OpenFeatureAPI.getInstance().getClient("event-steps-test");
+        // the default provider is ready and never in error, so this records nothing by itself
+        steps.registerEventHandler(ERROR);
+        return steps;
+    }
+
     @Test
     @DisplayName("an event of the forbidden kind recorded first fails the ordering")
     void anEarlierForbiddenEventFailsTheOrdering() {
         TckState state = new TckState();
+        EventSteps steps = stepsListeningForErrors(state);
         state.events.add(new ProviderEventRecord(ERROR, null));
         state.events.add(new ProviderEventRecord(READY, null));
-        EventSteps steps = stepsWith(state);
 
         assertThatThrownBy(() -> steps.theEventHandlerShouldHaveBeenExecutedWithNoneBefore(READY, ERROR))
                 .as("the error was recorded before the ready, which is what the scenario forbids")
@@ -69,9 +79,9 @@ class EventStepsTest {
     @DisplayName("the same records in the other order pass, and the ready is consumed")
     void theOrderingPassesWhenTheForbiddenEventComesAfter() {
         TckState state = new TckState();
+        EventSteps steps = stepsListeningForErrors(state);
         state.events.add(new ProviderEventRecord(READY, null));
         state.events.add(new ProviderEventRecord(ERROR, null));
-        EventSteps steps = stepsWith(state);
 
         assertThatCode(() -> steps.theEventHandlerShouldHaveBeenExecutedWithNoneBefore(READY, ERROR))
                 .doesNotThrowAnyException();
@@ -87,7 +97,7 @@ class EventStepsTest {
     @DisplayName("an ordering question with nothing recorded at all times out rather than passing")
     void nothingRecordedIsNotAPass() {
         TckState state = new TckState();
-        EventSteps steps = stepsWith(state);
+        EventSteps steps = stepsListeningForErrors(state);
 
         assertThatThrownBy(() -> steps.theEventHandlerShouldHaveBeenExecutedWithNoneBefore(READY, ERROR))
                 .as("it awaits the event it is about; absence is a failure, not a silent pass")
@@ -122,5 +132,15 @@ class EventStepsTest {
         assertThatThrownBy(() -> steps.theEventHandlerShouldHaveBeenExecutedWithin(READY, 150))
                 .as("the one record was claimed, so a chain cannot satisfy two awaits with it")
                 .hasMessageContaining("provider event ready");
+    }
+
+    @Test
+    @DisplayName("\"no error event before it\" fails when no handler could have recorded an error")
+    void theForbiddenKindNeedsAHandler() {
+        TckState state = new TckState();
+        state.events.add(new ProviderEventRecord(READY, null));
+
+        assertThatThrownBy(() -> stepsWith(state).theEventHandlerShouldHaveBeenExecutedWithNoneBefore(READY, ERROR))
+                .hasMessageContaining("no error event handler is registered");
     }
 }
