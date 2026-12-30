@@ -8,7 +8,8 @@ import dev.openfeature.contrib.tools.tck.TckIncludeTags;
 @TckIncludeTags("@rpc")
 // @ext-config builds options and asserts on them, with no provider; ConfigCucumberTest
 // runs that feature directly.
-// @resolve needs the resolve operator, which #1979 adds.
+// @resolve: flagd does the evaluating here, so it needs flagd v0.20.0 in the testbed image, which
+// flagd-testbed v4.0.0-beta.4 has.
 @TckExcludeTags({"@fractional-v2", "@ext-config", "@resolve"})
 public class RpcTest extends AbstractResolverTest {
 

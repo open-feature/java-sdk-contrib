@@ -41,8 +41,7 @@ import org.apache.commons.io.FileUtils;
 @TckIncludeTags("@file")
 // @ext-config builds options and asserts on them, with no provider; ConfigCucumberTest
 // runs that feature directly.
-// @resolve needs the resolve operator, which #1979 adds.
-@TckExcludeTags({"@customCert", "@reconnect", "@fractional-v2", "@ext-config", "@resolve"})
+@TckExcludeTags({"@customCert", "@reconnect", "@fractional-v2", "@ext-config"})
 public class FileTest extends AbstractResolverTest {
 
     /**
