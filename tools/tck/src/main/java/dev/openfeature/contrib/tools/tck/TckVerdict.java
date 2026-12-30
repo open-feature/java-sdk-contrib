@@ -12,6 +12,7 @@ import io.cucumber.plugin.event.TestRunFinished;
 import io.cucumber.plugin.event.TestRunStarted;
 import io.cucumber.plugin.event.TestStepFinished;
 import java.io.PrintStream;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -84,6 +85,9 @@ public final class TckVerdict implements ConcurrentEventListener {
         record.selectsExtensions = !AdopterTags.included(harness.getClass()).isEmpty()
                 || !AdopterTags.excluded(harness.getClass()).isEmpty();
         record.extensions = ScenarioCatalogue.extensions(loader);
+        // a reservation that has expired makes the whole run untrustworthy, whoever's scenario it is
+        record.extensions.scenarios.forEach(
+                scenario -> Capability.requireValidVocabulary(URI.create(scenario.uri), scenario.tags));
     }
 
     /**
@@ -156,6 +160,11 @@ public final class TckVerdict implements ConcurrentEventListener {
         RunRecord.Observed observed = record.observed(event.getTestCase());
         Status status = event.getResult().getStatus();
         observed.status = status;
+        // also for scenarios a suite selects from elsewhere than extensions/
+        event.getTestCase().getTags().stream()
+                .filter(tag -> Capability.fromTag(tag).map(Capability::reserved).orElse(false))
+                .findFirst()
+                .ifPresent(tag -> record.refused(observed + " carries the reserved tag " + tag + "."));
         if (failed(status)) {
             observed.fail(describe(event.getResult()));
         }

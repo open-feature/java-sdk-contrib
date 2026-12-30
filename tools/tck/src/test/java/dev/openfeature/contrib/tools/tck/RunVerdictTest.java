@@ -306,6 +306,21 @@ class RunVerdictTest {
     }
 
     @Test
+    @DisplayName("a reserved tag on an own scenario gives no result, selected or not")
+    void aReservedTagOfTheAdoptersIsNoResult(@TempDir Path directory) throws Exception {
+        feature(directory, "cache.feature", "Feature: cache\n  @caching\n  Scenario: s\n    Given a stable provider\n");
+
+        for (String[] configuration :
+                List.of(new String[0], new String[] {Constants.FILTER_TAGS_PROPERTY_NAME, "not @caching"})) {
+            TckVerdict.forgetEarlierAttempts();
+            RunVerdict verdict = runWith(directory, ScriptedSuiteFixture.class, configuration);
+
+            assertThat(verdict.conformance).isEqualTo(RunVerdict.Result.NO_RESULT);
+            assertThat(verdict.noResult).anyMatch(line -> line.contains("@caching"));
+        }
+    }
+
+    @Test
     @DisplayName("a failing own scenario and an undefined own step fail the own tests only")
     void ownFailuresStayOwn(@TempDir Path directory) throws Exception {
         feature(
@@ -580,12 +595,12 @@ class RunVerdictTest {
         return runWith(root, ScriptedSuiteFixture.class);
     }
 
-    private static RunVerdict runWith(Path root, Class<?> suite) throws IOException {
+    private static RunVerdict runWith(Path root, Class<?> suite, String... configuration) throws IOException {
         ClassLoader original = Thread.currentThread().getContextClassLoader();
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, original)) {
             Thread.currentThread().setContextClassLoader(loader);
             if (suite == ScriptedSuiteFixture.class) {
-                return run();
+                return run(configuration);
             }
             LauncherFactory.create()
                     .execute(LauncherDiscoveryRequestBuilder.request()
