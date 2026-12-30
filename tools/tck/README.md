@@ -143,9 +143,11 @@ Overridable on `ContainerizedProviderTckTest`; names and defaults match every la
 
 ## Capabilities
 
-Scenarios for optional behavior are tagged; undeclared capabilities are reported as **skipped with a
-reason**, never passed. When to declare or withhold is [Appendix F's][appendix-f] ("Capabilities",
-"Rules for declaring"); the decision is per scenario, not per tag.
+Nothing is claimed by default. A provider claims the capabilities it supports, one by one, and each
+claim is what the run tests: one failing scenario of a claimed capability fails the run. A scenario
+runs only when **all** its capability tags are claimed; otherwise it is reported as not claimed, with
+the capability named. When to claim is [Appendix F's][appendix-f] ("Capabilities", "Rules for
+declaring").
 
 | Capability | Tag | | Capability | Tag |
 | --- | --- | --- | --- | --- |
@@ -158,25 +160,21 @@ reason**, never passed. When to declare or withhold is [Appendix F's][appendix-f
 | `VARIANTS` | `@variants` | | `CACHING` | `@caching` (2) |
 | `DISABLED_FLAGS` | `@disabled-flags` | | `FULLY_TYPED_VALUES` | `@fully-typed-values` |
 
-(1) not declarable in Java (2) reserved, not declarable
-
-The default is every declarable capability. Narrow it, don't widen it: run the suite and remove only
-what your provider genuinely can't do.
+(1) not expressible in Java: `Client.getIntegerDetails` is 32-bit (2) reserved, no scenario carries it
 
 ```java
 @Override
 public Set<Capability> capabilities() {
-    return Capability.declarableExcept(Capability.STALE);
+    return EnumSet.of(Capability.EVENTS, Capability.CONFIGURATION_CHANGE, Capability.OBJECT);
 }
 ```
 
-- Use `Capability.declarable()`/`declarableExcept(...)`, not `EnumSet.complementOf(...)` (which would
-  include reserved and inexpressible capabilities); naming a refused capability is an error.
-- `LARGE_INTEGERS` is inexpressible: `Client.getIntegerDetails` is 32-bit. Its scenario is skipped with
-  a reason naming the SDK, distinct from "provider declined". Neither this nor a reserved capability
-  needs a `KnownDeviation`.
-- `FULLY_TYPED_VALUES` (floats and structures requested as strings) implies `STRING_TYPING` (booleans
-  and integers); declare it only alongside. A store may legitimately support only the latter.
+- There is no "claim all" and no "all but these": a capability added to the suite later would be
+  claimed without anybody having looked. Don't build one from `EnumSet.allOf` or `complementOf`; they
+  also contain the two entries above that the run refuses.
+- Claiming a reserved capability, or one Java cannot express, is refused before the run.
+- `FULLY_TYPED_VALUES` (floats and structures requested as strings) goes with `STRING_TYPING`
+  (booleans and integers). A store may legitimately support only the latter.
 
 ### Known deviations
 
@@ -269,7 +267,7 @@ public class InProcessTest extends AbstractResolverTest { ... }
 - A skipped scenario is reported with the tag that skipped it. Declarations on a harness and its
   superclasses add up.
 - Canonical scenarios are exempt. Capability tags are refused, at suite start and per scenario;
-  narrow `capabilities()` instead.
+  they are claimed through `capabilities()`.
 - `-Dcucumber.filter.tags` still works alongside them; a filtered scenario is absent from the report
   rather than skipped.
 
@@ -281,7 +279,7 @@ public class InProcessTest extends AbstractResolverTest { ... }
   between several with `-Dopenfeature.tck.harness=RpcTest`.
 - **Reference adoptions** (Docker-free, under a second): `InMemoryProviderTckTest`,
   `ControllableProviderTckTest` (real initialization; covers `@lifecycle`) and `MultiProviderTckTest`
-  (can't declare `CONFIGURATION_CHANGE`; see
+  (can't claim `CONFIGURATION_CHANGE`; see
   [java-sdk#1882](https://github.com/open-feature/java-sdk/issues/1882)).
 - **Packaged assets are generated** from the `spec` submodule (`specification/assets/provider-tck/`):
   the submodule is updated at `initialize` (skip with `-Dtck.spec.checkout.skip=true`) and copied into

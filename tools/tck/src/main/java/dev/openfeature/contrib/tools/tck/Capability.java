@@ -11,14 +11,15 @@ import java.util.Set;
 import org.opentest4j.TestAbortedException;
 
 /**
- * An optional part of the provider contract, gated by one Gherkin tag and declared through
- * {@link ProviderTckHarness#capabilities()}. Scenarios with undeclared tags are skipped.
+ * An optional part of the provider contract, gated by one Gherkin tag and claimed through
+ * {@link ProviderTckHarness#capabilities()}. Nothing is claimed by default, and a scenario runs only
+ * when every capability it is tagged with is claimed.
  *
  * <p>Tag semantics are defined by
  * <a href="https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md">Appendix
- * F</a>. Build declarations with {@link #declarable()} or {@link #declarableExcept}, not
- * {@code EnumSet.allOf}/{@code complementOf}, which include {@linkplain #reserved() reserved} and
- * {@linkplain #inexpressible() inexpressible} entries and fail the run.
+ * F</a>. List each claim, as in {@code EnumSet.of(EVENTS, CONFIGURATION_CHANGE)}. There is
+ * deliberately no "all of them" or "all but these": a capability added later would be claimed without
+ * anybody having looked.
  */
 public enum Capability {
 
@@ -150,28 +151,13 @@ public enum Capability {
     }
 
     /**
-     * Returns every capability a provider may declare, excluding reserved and inexpressible ones.
-     *
-     * @return the declarable capabilities, as a fresh mutable set
+     * Every capability some Java provider could claim. For the TCK's own checks; adopters list their
+     * claims.
      */
-    public static EnumSet<Capability> declarable() {
+    static EnumSet<Capability> declarable() {
         EnumSet<Capability> declarable = EnumSet.allOf(Capability.class);
         declarable.removeIf(capability -> capability.reserved() || capability.inexpressible());
         return declarable;
-    }
-
-    /**
-     * Returns every declarable capability except the given ones.
-     *
-     * @param excluded capabilities to withhold
-     * @return the declarable capabilities minus {@code excluded}, as a fresh mutable set
-     */
-    public static EnumSet<Capability> declarableExcept(Capability... excluded) {
-        EnumSet<Capability> declared = declarable();
-        for (Capability capability : excluded) {
-            declared.remove(capability);
-        }
-        return declared;
     }
 
     /**
@@ -193,7 +179,7 @@ public enum Capability {
         }
         if (!reservedTags.isEmpty()) {
             throw new IllegalArgumentException("capabilities() declares reserved " + reservedTags
-                    + ", which no scenario in the suite carries; use Capability.declarable() instead.");
+                    + ", which no scenario in the suite carries; remove it.");
         }
         if (!inexpressibleTags.isEmpty()) {
             throw new IllegalArgumentException("capabilities() declares " + inexpressibleTags

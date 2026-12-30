@@ -23,9 +23,7 @@ class DeclarationApiTest {
                 .doesNotContain(Capability.CACHING)
                 .contains(Capability.EVENTS, Capability.OBJECT);
 
-        assertThat(Capability.declarableExcept(Capability.STALE))
-                .doesNotContain(Capability.STALE, Capability.CACHING)
-                .contains(Capability.EVENTS);
+        assertThat(Capability.declarable()).doesNotContain(Capability.LARGE_INTEGERS);
 
         assertThatThrownBy(() -> Capability.requireDeclarable(EnumSet.allOf(Capability.class)))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -45,8 +43,6 @@ class DeclarationApiTest {
         // "declare everything" still excludes @caching, the only reserved tag
         assertThat(Capability.CACHING.reserved()).isTrue();
         assertThat(Capability.declarable()).doesNotContain(Capability.CACHING);
-        assertThat(Capability.declarableExcept(Capability.TARGETING))
-                .doesNotContain(Capability.TARGETING, Capability.CACHING);
     }
 
     @Test
@@ -58,8 +54,7 @@ class DeclarationApiTest {
         assertThat(Capability.declarable()).contains(Capability.VARIANTS);
 
         TestAbortedException aborted = catchThrowableOfType(
-                () -> Capability.requireDeclared(
-                        Arrays.asList("@variants"), Capability.declarableExcept(Capability.VARIANTS)),
+                () -> Capability.requireDeclared(Arrays.asList("@variants"), allBut(Capability.VARIANTS)),
                 TestAbortedException.class);
         assertThat(aborted).isNotNull();
         assertThat(aborted)
@@ -76,7 +71,7 @@ class DeclarationApiTest {
         assertThat(Capability.declarable())
                 .as("no Java provider may claim it, so \"everything\" does not include it")
                 .doesNotContain(Capability.LARGE_INTEGERS);
-        assertThat(Capability.declarableExcept(Capability.EVENTS))
+        assertThat(allBut(Capability.EVENTS))
                 .as("nor does \"everything except\", which is what the adoptions call")
                 .doesNotContain(Capability.LARGE_INTEGERS);
 
@@ -123,8 +118,7 @@ class DeclarationApiTest {
 
         // same distinction in the skip message
         TestAbortedException undeclared = catchThrowableOfType(
-                () -> Capability.requireDeclared(
-                        Arrays.asList("@variants"), Capability.declarableExcept(Capability.VARIANTS)),
+                () -> Capability.requireDeclared(Arrays.asList("@variants"), allBut(Capability.VARIANTS)),
                 TestAbortedException.class);
         TestAbortedException unaskable = catchThrowableOfType(
                 () -> Capability.requireDeclared(Arrays.asList("@large-integers"), Capability.declarable()),
@@ -253,10 +247,10 @@ class DeclarationApiTest {
     }
 
     @Test
-    @DisplayName("an adopter declares nothing by default, which is silence rather than a claim")
+    @DisplayName("an adopter claims nothing by default, and has no deviation to declare")
     void theDefaultsAreSilence() {
         assertThat(new TckSuiteFixture().knownDeviations()).isEmpty();
-        assertThat(new TckSuiteFixture().capabilities()).isEqualTo(Capability.declarable());
+        assertThat(new TckSuiteFixture().capabilities()).isEmpty();
     }
 
     @Test
@@ -292,5 +286,11 @@ class DeclarationApiTest {
         public String configuration() {
             return "a-name-of-my-own";
         }
+    }
+
+    private static Set<Capability> allBut(Capability withheld) {
+        EnumSet<Capability> claimed = Capability.declarable();
+        claimed.remove(withheld);
+        return claimed;
     }
 }
