@@ -18,8 +18,12 @@
     <url>https://openfeature.dev</url>
 
     <properties>
-        <!-- Match any tck version locally; CI resolves it from the reactor -->
-        <tck.version>[0.1.0,)</tck.version>
+        <!--
+            Exactly the reactor's tools/tck version, so a build resolves the module in this checkout
+            and never a later release from Central. release-please bumps it with tools/tck (see the
+            xml extra-file in release-please-config.json).
+        -->
+        <tck.version>0.1.1</tck.version>
         <testcontainers.version>2.0.4</testcontainers.version>
         <!-- set true to report conformance failures without failing the tck build -->
         <tck.testFailureIgnore>false</tck.testFailureIgnore>
