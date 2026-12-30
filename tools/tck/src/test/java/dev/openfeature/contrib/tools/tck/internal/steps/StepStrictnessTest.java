@@ -35,6 +35,7 @@ class StepStrictnessTest {
 
         private final InProcessControl control = BackendControl.inProcess();
         private FeatureProvider provider;
+        private Duration readyTimeout = Duration.ofMillis(500);
 
         @Override
         public FeatureProvider createProvider() {
@@ -48,7 +49,7 @@ class StepStrictnessTest {
 
         @Override
         public Duration readyTimeout() {
-            return Duration.ofMillis(500);
+            return readyTimeout;
         }
     }
 
@@ -128,6 +129,25 @@ class StepStrictnessTest {
             providerSteps(second).tearDown();
         } finally {
             stuck.release.countDown();
+        }
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("an initialisation that fails fails the step at once, not after readyTimeout")
+    void aFailedInitialisationFailsAtOnce() {
+        StuckProvider failing = new StuckProvider();
+        failing.release.countDown();
+        harness.provider = failing;
+        harness.readyTimeout = Duration.ofMinutes(5);
+        TckState state = new TckState();
+        try {
+            assertThatThrownBy(() -> providerSteps(state).createProvider("stable"))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("reported an error")
+                    .hasMessageContaining("gave up, long after the step did");
+        } finally {
+            providerSteps(state).tearDown();
         }
     }
 

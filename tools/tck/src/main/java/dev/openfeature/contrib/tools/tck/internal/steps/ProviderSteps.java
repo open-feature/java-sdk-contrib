@@ -106,7 +106,8 @@ public class ProviderSteps extends AbstractSteps {
 
     /**
      * Creates the provider under test and registers it under a scenario-scoped domain; only
-     * {@code stable} waits for readiness, for at most {@link ProviderTckHarness#readyTimeout()}.
+     * {@code stable} waits, for ready or error and at most {@link ProviderTckHarness#readyTimeout()},
+     * and fails unless the provider is ready.
      *
      * @param flavour either {@code stable} or {@code unavailable}
      */
@@ -160,6 +161,7 @@ public class ProviderSteps extends AbstractSteps {
                 domain);
     }
 
+    // ready or error, whichever comes first, as setProviderAndWait returned on either
     private void awaitReady(AtomicReference<String> error) {
         Duration timeout = harness().readyTimeout();
         try {
@@ -167,13 +169,16 @@ public class ProviderSteps extends AbstractSteps {
                     .pollInterval(10, MILLISECONDS)
                     .until(() -> {
                         ProviderState current = state.client.getProviderState();
-                        return current == ProviderState.READY || current == ProviderState.FATAL;
+                        return current == ProviderState.READY
+                                || current == ProviderState.FATAL
+                                // the handler carries the cause, and runs after the state changes
+                                || current == ProviderState.ERROR && error.get() != null;
                     });
         } catch (ConditionTimeoutException e) {
             throw new AssertionError(notReady("within " + timeout, error), e);
         }
-        if (state.client.getProviderState() == ProviderState.FATAL) {
-            throw new AssertionError(notReady("and cannot", error));
+        if (state.client.getProviderState() != ProviderState.READY) {
+            throw new AssertionError(notReady("and reported an error", error));
         }
     }
 
