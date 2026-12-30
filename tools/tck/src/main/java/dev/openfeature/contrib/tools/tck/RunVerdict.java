@@ -125,7 +125,10 @@ final class RunVerdict {
                 report,
                 "Known deviations",
                 record.deviations.stream().map(RunVerdict::shown).collect(Collectors.toList()));
-        section(report, "Warnings", outdated(record));
+        // a pass proves a deviation outdated only if this run counts and no earlier attempt failed
+        if (noResult.isEmpty() && (earlier == null || earlier.conformance == Result.PASSED)) {
+            section(report, "Warnings", outdated(record));
+        }
         report.add("");
         return new RunVerdict(conformanceResult, ownResult, conformance, own, noResult, report);
     }

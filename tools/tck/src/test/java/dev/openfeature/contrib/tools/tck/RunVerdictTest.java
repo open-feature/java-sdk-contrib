@@ -531,6 +531,24 @@ class RunVerdictTest {
         return TckVerdict.lastVerdictOf(suite);
     }
 
+    @Test
+    @DisplayName("no deviation is called outdated by a rerun of a failed attempt, or by a run with no result")
+    void aPassThatDoesNotCountProvesNothing() {
+        Scripted.deviations = List.of(KnownDeviation.untrackedBasic(RESOLVE_VALUES, "flaky"));
+        breakBooleanFlag();
+        assertThat(run().passed()).isFalse();
+
+        Scripted.tweak = provider -> {};
+        assertThat(run().report()).noneMatch(line -> line.contains("outdated"));
+
+        TckVerdict.forgetEarlierAttempts();
+        Scripted.failingAfterAll = false;
+        Scripted.startSuite = () -> {
+            throw new IllegalStateException("no backend");
+        };
+        assertThat(run().report()).noneMatch(line -> line.contains("outdated"));
+    }
+
     private static void breakBooleanFlag() {
         Scripted.tweak = provider -> provider.updateFlag(
                 "boolean-flag",
