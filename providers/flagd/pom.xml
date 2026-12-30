@@ -269,7 +269,7 @@
                 <!--
                     Run the legacy flagd e2e suites (Run*Test, over the test-harness submodule).
                     The Provider TCK suites stay out: the root pom excludes them outside its `tck`
-                    profile, which ci.yml's `tck` jobs run on their own.
+                    profile, which CI's `tck` job (module.yml) runs on its own.
                 -->
                 <testExclusions/>
             </properties>

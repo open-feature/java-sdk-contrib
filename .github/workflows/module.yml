@@ -1,0 +1,138 @@
+# the jobs of one module; ci.yml calls this once per module, so checks are named "<module> / <job>"
+name: Module
+on:
+  workflow_call:
+    inputs:
+      dir:
+        description: the module's folder
+        type: string
+        required: true
+      needs:
+        description: modules to install first, comma separated
+        type: string
+        default: ''
+      tck:
+        description: whether the module has a TCK suite
+        type: boolean
+        required: true
+      tck-blocking:
+        type: boolean
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          submodules: recursive
+          # maven runs pr code; keep the token out of .git/config
+          persist-credentials: false
+
+      # latest LTS; runs unit tests and code quality checks
+      - name: Set up JDK 25
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: 25
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Install what the module needs, without tests
+        if: inputs.needs != ''
+        env:
+          MODULES: ${{ inputs.needs }}
+        run: mvn -T 2C --batch-mode --projects "$MODULES" --activate-profiles '!codequality,!deploy' -DskipTests clean install
+
+      # deploy profile is included to catch javadoc/SBOM/source-jar issues at PR time
+      # note this is the publish PROFILE, not PHASE
+      - name: Maven Verify
+        env:
+          MODULE: ${{ inputs.dir }}
+        run: mvn --batch-mode --projects "$MODULE" --activate-profiles e2e,codequality,deploy clean verify
+
+  # a provider's TCK adoption (docker) via the root tck profile. A failing scenario always shows as a
+  # failed check; it fails the module, and so CI Gate, only with <module>/.tck-blocking
+  tck:
+    if: inputs.tck
+    continue-on-error: ${{ !inputs.tck-blocking }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: 21
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Install what the provider needs, without tests
+        if: inputs.needs != ''
+        env:
+          MODULES: ${{ inputs.needs }}
+        run: mvn --batch-mode --projects "$MODULES" --activate-profiles '!codequality,!deploy' -DskipTests clean install
+
+      - name: Run the provider's TCK adoption
+        env:
+          MODULE: ${{ inputs.dir }}
+        # not --also-make: it would also run the suites of providers this one depends on
+        # testFailureIgnore is forced off so that a failing scenario always shows as a failed check
+        # !codequality: a module's own default-active codequality profile (flagd's runs vmlens
+        # *CTest suites) is not switched off by a profile in the root pom; the build job runs it
+        run: mvn --batch-mode --projects "$MODULE" --activate-profiles 'tck,!codequality' -Dtck.testFailureIgnore=false clean verify
+
+  # flagd only: e2e on the oldest supported and on JREs (no javac), as in many production images
+  # no job name: GitHub names it after the runtime alone ("e2e (JRE 11)"), and a skipped job is just "e2e"
+  e2e:
+    if: inputs.dir == 'providers/flagd'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [JDK 11, JRE 25, JRE 11]
+        include:
+          - { runtime: JDK 11, java: 11, package: jdk, profile: java11 }
+          - { runtime: JRE 25, java: 25, package: jre, profile: '' }
+          - { runtime: JRE 11, java: 11, package: jre, profile: java11 }
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      # installed first so the JDK below stays the default JAVA_HOME for maven
+      - name: Set up JRE ${{ matrix.java }}
+        if: matrix.package == 'jre'
+        id: jre
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: ${{ matrix.java }}
+          java-package: jre
+          distribution: 'temurin'
+
+      - name: Verify JRE has no javac
+        if: matrix.package == 'jre'
+        run: |
+          if "${{ steps.jre.outputs.path }}/bin/java" --list-modules | grep -q '^jdk.compiler@'; then
+            echo "JRE contains jdk.compiler; tests would not cover the no-javac case" && exit 1
+          fi
+
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: ${{ matrix.java }}
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Maven Verify
+        # jre legs build with the JDK but fork tests onto the JRE
+        env:
+          JVM_ARG: ${{ matrix.package == 'jre' && format('-Djvm={0}/bin/java', steps.jre.outputs.path) || '' }}
+          PROFILES: ${{ format('e2e,e2e-only,{0},!codequality,!deploy', matrix.profile) }}
+        run: mvn -T 2C --batch-mode --projects providers/flagd --also-make --activate-profiles "$PROFILES" $JVM_ARG clean verify

@@ -46,32 +46,33 @@ class PlanTest(unittest.TestCase):
             write(self.root / f"providers/{provider}/src/test/java/x/providers/{provider}/tck/ATest.java")
         write(self.root / "providers/flagd/.tck-blocking")
 
-    def assert_runs(self, changed, build, blocking=(), informing=(), flagd=False):
-        result = plan(self.root, changed)
-        names = lambda key: {entry["name"] for entry in result[key]}
-        self.assertEqual(names("build"), set(build))
-        self.assertEqual(names("tck-blocking"), set(blocking))
-        self.assertEqual(names("tck-informing"), set(informing))
-        self.assertEqual(result["flagd"], flagd)
+    def jobs(self, changed):
+        return {module["name"]: module for module in plan(self.root, changed)}
 
-    def assert_runs_all(self, changed):
-        self.assert_runs(changed, ALL, blocking={"flagd"}, informing={"other"}, flagd=True)
+    def assert_runs(self, changed, names):
+        self.assertEqual(set(self.jobs(changed)), set(names))
 
     def test_one_provider(self):
-        self.assert_runs(["providers/other/src/main/java/A.java"], {"other"}, informing={"other"})
+        self.assert_runs(["providers/other/src/main/java/A.java"], {"other"})
         self.assert_runs(["providers/plain/pom.xml"], {"plain"})
 
     def test_tool_with_dependents(self):
-        self.assert_runs(["tools/api/src/main/java/A.java"], {"api", "core", "flagd"}, blocking={"flagd"}, flagd=True)
+        self.assert_runs(["tools/api/src/main/java/A.java"], {"api", "core", "flagd"})
+
+    def test_jobs_of_a_module(self):
+        jobs = self.jobs(None)
+        of = lambda name: (jobs[name]["tck"], jobs[name]["tck-blocking"])
+        self.assertEqual(of("flagd"), (True, True))
+        self.assertEqual(of("other"), (True, False))
+        self.assertEqual(of("plain"), (False, False))
 
     def test_needs_are_transitive(self):
-        entry = plan(self.root, ["providers/flagd/pom.xml"])["build"][0]
-        self.assertEqual(entry["needs"], "tools/api,tools/core,tools/tck")
+        self.assertEqual(self.jobs(["providers/flagd/pom.xml"])["flagd"]["needs"], "tools/api,tools/core,tools/tck")
 
     def test_shared_files(self):
         for path in ["pom.xml", ".github/workflows/ci.yml", ".github/scripts/ci_modules.py", "checkstyle.xml", ".gitmodules"]:
             with self.subTest(path):
-                self.assert_runs_all([path, "providers/plain/pom.xml"])
+                self.assert_runs([path, "providers/plain/pom.xml"], ALL)
 
     def test_documentation_only(self):
         self.assert_runs(["README.md", "providers/flagd/README.md", "providers/flagd/CHANGELOG.md", "LICENSE"], set())
@@ -80,7 +81,7 @@ class PlanTest(unittest.TestCase):
         self.assert_runs(["providers/plain/src/test/resources/a.md"], {"plain"})
 
     def test_deleted_module(self):
-        self.assert_runs_all(["providers/gone/pom.xml", "providers/gone/src/main/java/A.java"])
+        self.assert_runs(["providers/gone/pom.xml", "providers/gone/src/main/java/A.java"], ALL)
 
     def test_no_modules_is_an_error(self):
         write(self.root / "pom.xml", "<project/>")
@@ -115,18 +116,18 @@ class PlanTest(unittest.TestCase):
         self.git("checkout", "change")
         self.assertEqual(changed_files(self.root, "pull_request", "stack"), ["providers/plain/mine"])
 
-    def test_unknown_base_runs_all(self):
+    def test_unknown_base_fails(self):
         self.git("init")
         self.commit("first")
-        self.assertIsNone(changed_files(self.root, "pull_request", "nowhere"))
-        self.assert_runs_all(None)
+        with self.assertRaises(subprocess.CalledProcessError):
+            changed_files(self.root, "pull_request", "nowhere")
 
     def test_push_runs_all(self):
         self.assertIsNone(changed_files(self.root, "push", ""))
-        self.assert_runs_all(None)
+        self.assert_runs(None, ALL)
 
     def test_empty_diff_runs_all(self):
-        self.assert_runs_all([])
+        self.assert_runs([], ALL)
 
 
 if __name__ == "__main__":

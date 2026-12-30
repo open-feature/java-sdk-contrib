@@ -4,13 +4,16 @@
     ci_modules.py            in CI: reads GITHUB_EVENT_NAME and GITHUB_BASE_REF
     ci_modules.py FILE...    what a change to these files would run
 
-Prints `key=value` lines for $GITHUB_OUTPUT. Modules and the dependencies between them
-come from the poms, ignoring versions.
+Prints `modules=[...]` for $GITHUB_OUTPUT: the modules to run and the jobs each one has.
+Modules and the dependencies between them come from the poms, ignoring versions.
+
+A provider with a TCK suite also gets a tck job; it blocks with <module>/.tck-blocking.
 
 - A pull request runs the modules it changes and the modules depending on them.
 - A change outside the modules (root pom, workflows, this script, build config) runs all.
 - A change to documentation or release metadata runs nothing.
-- Every other event, and a change that cannot be determined, runs all.
+- Every other event, and an empty diff, runs all.
+- If git cannot compare with the base branch, discovery fails, and with it CI Gate.
 """
 
 import json
@@ -37,23 +40,14 @@ def read_modules(root):
     reactor = ET.parse(root / "pom.xml").getroot()
     directories = [m.text.strip() for m in reactor.findall("m:modules/m:module", POM)]
 
-    def coordinates(element, own_group):
-        group = element.findtext("m:groupId", own_group, POM).strip()
-        artifact = element.findtext("m:artifactId", "", POM).strip()
-        return group.replace("${project.groupId}", own_group), artifact
+    def artifact(element):
+        return element.findtext("m:artifactId", "", POM).strip()
 
-    poms, by_coordinates = {}, {}
-    for directory in directories:
-        pom = ET.parse(root / directory / "pom.xml").getroot()
-        parent_group = pom.findtext("m:parent/m:groupId", "", POM).strip()
-        key = coordinates(pom, parent_group)
-        poms[directory] = (pom, key[0])
-        by_coordinates[key] = directory
-
+    poms = {directory: ET.parse(root / directory / "pom.xml").getroot() for directory in directories}
     modules = {}
-    for directory, (pom, group) in poms.items():
-        found = {by_coordinates.get(coordinates(d, group)) for d in pom.iter("{%s}dependency" % POM["m"])}
-        modules[directory] = found - {None, directory}
+    for directory, pom in poms.items():
+        wanted = {artifact(d) for d in pom.iter("{%s}dependency" % POM["m"])}
+        modules[directory] = {other for other in poms if other != directory and artifact(poms[other]) in wanted}
     # empty matrices would skip every job and leave the gate green
     if not modules:
         sys.exit("no modules found in the root pom")
@@ -72,21 +66,17 @@ def closure(start, edges):
 
 
 def changed_files(root, event, base):
-    """Returns the files a pull request changes, or None if that does not apply or is unknown."""
+    """Returns the files a pull request changes, or None for any other event."""
     if event != "pull_request":
         return None
     # three dots: compare with the merge base, so only the pull request's own changes count
-    command = ["git", "-C", str(root), "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z"]
-    result = subprocess.run(command + [f"origin/{base}...HEAD"], capture_output=True, text=True)
-    if result.returncode != 0:
-        # repr keeps it on one line: a new line could start a workflow command
-        print(f"::warning::cannot compare with base {base!r}, running all: {result.stderr!r}", file=sys.stderr)
-        return None
-    return [path for path in result.stdout.split("\0") if path]
+    command = ["git", "-C", str(root), "diff", "--name-only", "--no-renames", "-z", f"origin/{base}...HEAD"]
+    output = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout
+    return [path for path in output.split("\0") if path]
 
 
 def plan(root, changed):
-    """Returns the job matrices for the changed files; None or an empty list runs all."""
+    """Returns the modules to run for the changed files; None or an empty list runs all."""
     modules = read_modules(root)
 
     run_all = not changed
@@ -103,11 +93,6 @@ def plan(root, changed):
     dependents = {m: {other for other in modules if m in modules[other]} for m in modules}
     affected = set(modules) if run_all else closure(touched, dependents)
 
-    def entry(module):
-        # needs: what has to be installed before the module builds on its own
-        needs = sorted(closure([module], modules) - {module})
-        return {"name": module.split("/")[-1], "dir": module, "needs": ",".join(needs)}
-
     def has_tck(module):
         # the same classes the root pom's tck profile selects
         tests = root / module / "src/test/java"
@@ -122,23 +107,26 @@ def plan(root, changed):
         if folder not in modules or not has_tck(folder):
             sys.exit(f"{folder} has .tck-blocking but no TCK suite")
 
-    tck = [m for m in modules if m in affected and has_tck(m)]
-    return {
-        "build": [entry(m) for m in modules if m in affected],
-        "tck-blocking": [entry(m) for m in tck if blocks(m)],
-        "tck-informing": [entry(m) for m in tck if not blocks(m)],
-        "flagd": "providers/flagd" in affected,
-    }
+    def jobs(module):
+        return {
+            "name": module.split("/")[-1],
+            "dir": module,
+            # what has to be installed before the module builds on its own
+            "needs": ",".join(sorted(closure([module], modules) - {module})),
+            "tck": has_tck(module),
+            "tck-blocking": blocks(module),
+        }
+
+    return [jobs(m) for m in modules if m in affected]
 
 
 def main(arguments):
     root = Path(__file__).resolve().parents[2]
     changed = arguments or changed_files(root, os.environ.get("GITHUB_EVENT_NAME"), os.environ.get("GITHUB_BASE_REF"))
     # repr, because a file name with a new line could start a workflow command
-    names = "unknown or not a pull request" if changed is None else " ".join(map(repr, changed))
+    names = "not a pull request" if changed is None else " ".join(map(repr, changed))
     print("changed files:", names, file=sys.stderr)
-    for key, value in plan(root, changed).items():
-        print(f"{key}={json.dumps(value, separators=(',', ':'))}")
+    print("modules=" + json.dumps(plan(root, changed), separators=(",", ":")))
 
 
 if __name__ == "__main__":
