@@ -14,7 +14,7 @@
 [submodule "providers/ofrep/test-harness"]
 	path = providers/ofrep/test-harness
 	url = https://github.com/open-feature/flagd-testbed.git
-	branch = v3.13.0
+	branch = v4.0.0-beta.5
 [submodule "tools/flagd-core/schemas"]
 	path = tools/flagd-core/schemas
 	url = https://github.com/open-feature/schemas.git
