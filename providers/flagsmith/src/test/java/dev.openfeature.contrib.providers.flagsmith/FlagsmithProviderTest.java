@@ -40,7 +40,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class FlagsmithProviderTest {
@@ -430,6 +432,41 @@ public class FlagsmithProviderTest {
         assertThrows(
                 dev.openfeature.sdk.exceptions.TypeMismatchError.class,
                 () -> flagsmithProvider.getDoubleEvaluation("float_invalid_key", 0.1, new MutableContext()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"7.5", " 7", "2147483648", "1e3", "", "seven"})
+    void shouldReportTypeMismatchForTextThatIsNotAWholeNumber(String text) {
+        mockFlagsmithServer.setDispatcher(flagWithTextValue(text));
+
+        assertThrows(
+                dev.openfeature.sdk.exceptions.TypeMismatchError.class,
+                () -> flagsmithProvider.getIntegerEvaluation("text_key", 1, new MutableContext()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-0, 0", "-2147483648, -2147483648"})
+    void shouldResolveAWholeNumberStoredAsText(String text, int expected) {
+        mockFlagsmithServer.setDispatcher(flagWithTextValue(text));
+
+        assertEquals(
+                expected,
+                flagsmithProvider
+                        .getIntegerEvaluation("text_key", 1, new MutableContext())
+                        .getValue());
+    }
+
+    private static Dispatcher flagWithTextValue(String value) {
+        return new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                return new MockResponse()
+                        .setBody(
+                                "[{\"enabled\":true,\"feature\":{\"id\":1,\"type\":\"STANDARD\",\"name\":\"text_key\"},"
+                                        + "\"feature_state_value\":\"" + value + "\"}]")
+                        .addHeader("Content-Type", "application/json");
+            }
+        };
     }
 
     private String readMockResponse(String filename) throws IOException {

@@ -194,6 +194,14 @@ public class FlagsmithProvider implements FeatureProvider {
                 throw new TypeMismatchError("Flag value " + value + " is not a valid float.");
             }
         }
+        // A whole number may have been entered as text.
+        if (expectedType == Integer.class && value instanceof String) {
+            try {
+                return (T) Integer.valueOf((String) value);
+            } catch (NumberFormatException e) {
+                throw new TypeMismatchError("Flag value " + value + " is not a valid integer.");
+            }
+        }
         T flagValue = isPrimitive ? (T) value : (T) objectToValue(value);
 
         if (flagValue.getClass() != expectedType) {
