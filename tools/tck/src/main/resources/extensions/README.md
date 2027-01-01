@@ -25,9 +25,9 @@ The built-in step definitions live in `dev.openfeature.contrib.tools.tck.interna
 internal, not API.
 
 Both the step class and each step method must be `public`; otherwise the scenario reports
-*undefined*, which a non-strict run reads as a pass.
+*undefined*, which fails the own tests.
 
 ## Why `extensions/` and not `gherkin/`
 
-A file in `gherkin/` with a canonical name would silently replace the canonical file. A separate
-directory avoids that and keeps extension scenarios distinguishable from conformance results.
+`gherkin/` belongs to the TCK: a file of yours that adds to or replaces the canonical set there gives
+the run no result. A separate directory keeps your scenarios distinguishable from conformance.

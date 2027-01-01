@@ -26,8 +26,8 @@ public final class ProviderTck {
     /** The glue path: canonical steps plus the extension package. */
     public static final String ALL_GLUE = GLUE + "," + EXTENSION_GLUE;
 
-    /** The Cucumber plugins the suite registers. */
-    static final String PLUGINS = "summary";
+    /** The Cucumber plugins the suite registers: the summary and the run's verdict. */
+    static final String PLUGINS = "summary,dev.openfeature.contrib.tools.tck.TckVerdict";
 
     /** Scenarios of one feature stay on one thread. */
     static final String FEATURE_EXECUTION_MODE = "same_thread";

@@ -3,19 +3,24 @@ package dev.openfeature.contrib.tools.tck;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
- * A declared gap: this provider fails a requirement (a {@code MUST}), as opposed to an optional
- * capability it chose not to offer. Declared via {@link ProviderTckHarness#knownDeviations()}.
+ * A known defect: either one that keeps a capability unclaimed, so that a reader can tell it from a
+ * design choice, or one that makes a basic scenario fail. Declared via
+ * {@link ProviderTckHarness#knownDeviations()}.
  *
- * <p>Prefer declaring the capability and letting the scenario fail. {@link #capability} is
- * {@code null} for mandatory scenarios and must not be reserved or inexpressible. See
+ * <p>It is shown with the result as an explanation and never changes one: a run with a failing basic
+ * scenario still fails. A deviation naming a claimed capability, or a scenario that is unknown or not
+ * a basic one, is refused before the run, and one whose scenario passed is reported as outdated. See
  * <a href="https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md">Appendix
  * F</a>.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public final class KnownDeviation {
 
-    /** The capability tag the deviation concerns, or {@code null} when it maps to none. */
+    /** The tag of the unclaimed capability, or {@code null} when the deviation names a scenario. */
     public final String capability;
+
+    /** The name of the failing basic scenario, or {@code null} when it names a capability. */
+    public final String scenario;
 
     /** Where the gap is tracked, or {@code null} when it is not tracked anywhere. */
     public final String issue;
@@ -23,10 +28,10 @@ public final class KnownDeviation {
     /** What the gap is; never {@code null}. */
     public final String summary;
 
-    private KnownDeviation(Capability capability, String issue, String summary) {
-        requireDeviable(capability);
+    private KnownDeviation(Capability capability, String scenario, String issue, String summary) {
         requireSummary(summary);
         this.capability = capability == null ? null : capability.tag();
+        this.scenario = scenario;
         this.issue = issue;
         this.summary = summary;
     }
@@ -45,19 +50,21 @@ public final class KnownDeviation {
     }
 
     /**
-     * Refuses a deviation against a reserved or inexpressible capability.
+     * Refuses a capability deviation that names none, or a reserved or inexpressible one.
      *
-     * @param capability the capability the deviation names, or {@code null}
-     * @throws IllegalArgumentException if the capability is reserved or inexpressible
+     * @param capability the capability the deviation names
+     * @return the capability
+     * @throws IllegalArgumentException if it is null, reserved or inexpressible
      */
-    private static void requireDeviable(Capability capability) {
+    private static Capability requireDeviable(Capability capability) {
         if (capability == null) {
-            return;
+            throw new IllegalArgumentException("knownDeviations() names no capability; for a failing basic "
+                    + "scenario, name it with trackedBasic(..) or untrackedBasic(..).");
         }
         if (capability.reserved()) {
             throw new IllegalArgumentException("knownDeviations() records a deviation against reserved "
                     + capability.name() + " (" + capability.tag() + "), which no scenario in the suite "
-                    + "carries; use null for a gap against a mandatory scenario.");
+                    + "carries; remove it.");
         }
         if (capability.inexpressible()) {
             throw new IllegalArgumentException("knownDeviations() records a deviation against "
@@ -65,30 +72,64 @@ public final class KnownDeviation {
                     + "express: " + capability.inexpressibleBecause() + "; its scenarios are never run "
                     + "against Java providers, so remove this deviation.");
         }
+        return capability;
+    }
+
+    private static String requireScenario(String scenario) {
+        if (scenario == null || scenario.trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "knownDeviations() names no scenario; give the name as the feature file spells it.");
+        }
+        return scenario;
     }
 
     /**
-     * Records a deviation tracked in an issue; the preferred form.
+     * Records the defect that keeps a capability unclaimed, tracked in an issue; the preferred form.
      *
-     * @param capability the capability the gap is about, or {@code null} for none
+     * @param capability the unclaimed capability
      * @param issue a URI where the gap is tracked
      * @param summary what the gap is; required
      * @return the deviation, ready to declare
-     * @throws IllegalArgumentException if the capability is reserved or inexpressible
+     * @throws IllegalArgumentException if the capability is missing, reserved or inexpressible
      */
     public static KnownDeviation tracked(Capability capability, String issue, String summary) {
-        return new KnownDeviation(capability, issue, summary);
+        return new KnownDeviation(requireDeviable(capability), null, issue, summary);
     }
 
     /**
-     * Records a deviation not yet tracked anywhere; prefer {@link #tracked}.
+     * As {@link #tracked}, for a gap not yet tracked anywhere.
      *
-     * @param capability the capability the gap is about, or {@code null} for none
+     * @param capability the unclaimed capability
      * @param summary what the gap is; required
      * @return the deviation, ready to declare
-     * @throws IllegalArgumentException if the capability is reserved or inexpressible
+     * @throws IllegalArgumentException if the capability is missing, reserved or inexpressible
      */
     public static KnownDeviation untracked(Capability capability, String summary) {
-        return new KnownDeviation(capability, null, summary);
+        return new KnownDeviation(requireDeviable(capability), null, null, summary);
+    }
+
+    /**
+     * Records the defect that makes a basic scenario fail, tracked in an issue. The run still fails.
+     *
+     * @param scenario the basic scenario's name, as the feature file spells it
+     * @param issue a URI where the gap is tracked
+     * @param summary what the gap is; required
+     * @return the deviation, ready to declare
+     * @throws IllegalArgumentException if the scenario name is missing
+     */
+    public static KnownDeviation trackedBasic(String scenario, String issue, String summary) {
+        return new KnownDeviation(null, requireScenario(scenario), issue, summary);
+    }
+
+    /**
+     * As {@link #trackedBasic}, for a gap not yet tracked anywhere.
+     *
+     * @param scenario the basic scenario's name, as the feature file spells it
+     * @param summary what the gap is; required
+     * @return the deviation, ready to declare
+     * @throws IllegalArgumentException if the scenario name is missing
+     */
+    public static KnownDeviation untrackedBasic(String scenario, String summary) {
+        return new KnownDeviation(null, requireScenario(scenario), null, summary);
     }
 }

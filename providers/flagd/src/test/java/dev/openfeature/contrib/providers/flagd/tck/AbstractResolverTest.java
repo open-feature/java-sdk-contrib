@@ -179,12 +179,12 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
      * {@inheritDoc}
      *
      * <p>Each claim is listed, so a capability added to the suite later is not claimed by accident.
-     * Two are missing. {@link Capability#REINITIALIZATION} is a choice the provider makes:
-     * {@code shutdown()} never clears {@code isInitialized}, so a later {@code initialize()} returns
-     * at its first check without rebuilding the resolver, the {@code shutdownNow()}'d channel or the
-     * terminated executors. A shut-down flagd provider is terminally shut down.
+     * Two are missing. {@link Capability#REINITIALIZATION}: {@code shutdown()} never clears
+     * {@code isInitialized}, so a later {@code initialize()} returns without an error and rebuilds
+     * nothing, and the provider answers old or cached flags. Whether it should work again is open in
+     * <a href="https://github.com/open-feature/flagd/issues/2048">flagd#2048</a>.
      * {@link Capability#LARGE_INTEGERS} cannot be expressed by the Java SDK. {@link FileTest} claims
-     * one fewer, for the reason it gives.
+     * two fewer, for the reason it gives.
      */
     @Override
     public Set<Capability> capabilities() {

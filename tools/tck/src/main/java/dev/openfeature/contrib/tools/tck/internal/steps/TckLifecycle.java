@@ -4,6 +4,7 @@ import dev.openfeature.contrib.tools.tck.AdopterTags;
 import dev.openfeature.contrib.tools.tck.BackendControl;
 import dev.openfeature.contrib.tools.tck.Capability;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
+import dev.openfeature.contrib.tools.tck.TckVerdict;
 import dev.openfeature.contrib.tools.tck.internal.TckSuiteListener;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -43,13 +44,22 @@ final class TckLifecycle {
         this.backendControl = backendControl;
     }
 
-    /** Marks a suite as running and rejects an undeclarable capability set before anything starts. */
+    /**
+     * Marks a suite as running and refuses, before anything starts, a setup whose run could not have
+     * a result.
+     */
     static void beginSuite() {
-        ProviderTckHarness harness = discoverHarness();
-        log.info("Provider TCK harness: {}", harness.getClass().getName());
-        Capability.requireDeclarable(harness.capabilities());
-        AdopterTags.requireValid(harness.getClass());
         startFailure.set(null);
+        try {
+            ProviderTckHarness harness = discoverHarness();
+            log.info("Provider TCK harness: {}", harness.getClass().getName());
+            Capability.requireDeclarable(harness.capabilities());
+            AdopterTags.requireValid(harness.getClass());
+            TckVerdict.begin(harness);
+        } catch (RuntimeException | Error e) {
+            TckVerdict.refused(e);
+            throw e;
+        }
         suiteRunning = true;
         // after the declarations are validated: a suite that cannot run should start no stacks
         StackPool.warm(() -> start(discoverHarness()));
@@ -120,14 +130,17 @@ final class TckLifecycle {
                         + ".backendControl() returned null; supply overHttp(..) or inProcess().");
             }
             log.info("Backend control: {}", control.description());
+            TckVerdict.backendStarted(control);
             TckLifecycle lifecycle = new TckLifecycle(harness, control);
             started.add(lifecycle);
             return lifecycle;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // an Error too: a missing class or a failed assertion in startSuite() is why nothing ran
+            TckVerdict.backendFailed(e);
             // release anything a partial start allocated, e.g. containers, without losing why
             try {
                 harness.stopSuite();
-            } catch (RuntimeException cleanup) {
+            } catch (RuntimeException | Error cleanup) {
                 e.addSuppressed(cleanup);
             }
             throw e;

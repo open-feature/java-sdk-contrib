@@ -67,6 +67,16 @@
         </dependency>
 
         <!--
+            Already transitive through the engine above. The verdict compiles against the runner's
+            own parser and plugin events, so that it accounts for the scenarios the runner sees.
+        -->
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>cucumber-core</artifactId>
+            <!-- version managed by cucumber-bom in parent -->
+        </dependency>
+
+        <!--
             The container TckObjectFactory builds, not io.cucumber:cucumber-picocontainer. That
             artifact also registers Cucumber's own PicoFactory through META-INF/services, which
             would put a second ObjectFactory on every adopter's classpath and make Cucumber refuse

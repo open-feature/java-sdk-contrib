@@ -3,6 +3,7 @@ package dev.openfeature.contrib.tools.tck;
 import dev.openfeature.sdk.FeatureProvider;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
@@ -46,14 +47,19 @@ public interface ProviderTckHarness {
     }
 
     /**
-     * Declares which optional capabilities this provider supports; scenarios for others are
-     * skipped. Defaults to {@link Capability#declarable()}; narrow with
-     * {@link Capability#declarableExcept}.
+     * Claims the optional capabilities this provider supports; scenarios for the others are
+     * reported as not claimed. Nothing is claimed by default, and each claim is listed:
      *
-     * @return the capabilities this provider supports
+     * <pre>{@code
+     * return EnumSet.of(Capability.EVENTS, Capability.CONFIGURATION_CHANGE);
+     * }</pre>
+     *
+     * <p>A claim is what the run tests: one failing scenario of a claimed capability fails it.
+     *
+     * @return the capabilities this provider claims, none by default
      */
     default Set<Capability> capabilities() {
-        return Capability.declarable();
+        return EnumSet.noneOf(Capability.class);
     }
 
     /**

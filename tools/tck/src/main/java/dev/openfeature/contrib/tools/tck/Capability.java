@@ -11,14 +11,15 @@ import java.util.Set;
 import org.opentest4j.TestAbortedException;
 
 /**
- * An optional part of the provider contract, gated by one Gherkin tag and declared through
- * {@link ProviderTckHarness#capabilities()}. Scenarios with undeclared tags are skipped.
+ * An optional part of the provider contract, gated by one Gherkin tag and claimed through
+ * {@link ProviderTckHarness#capabilities()}. Nothing is claimed by default, and a scenario runs only
+ * when every capability it is tagged with is claimed.
  *
  * <p>Tag semantics are defined by
  * <a href="https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md">Appendix
- * F</a>. Build declarations with {@link #declarable()} or {@link #declarableExcept}, not
- * {@code EnumSet.allOf}/{@code complementOf}, which include {@linkplain #reserved() reserved} and
- * {@linkplain #inexpressible() inexpressible} entries and fail the run.
+ * F</a>. List each claim, as in {@code EnumSet.of(EVENTS, CONFIGURATION_CHANGE)}. There is
+ * deliberately no "all of them" or "all but these": a capability added later would be claimed without
+ * anybody having looked.
  */
 public enum Capability {
 
@@ -150,28 +151,13 @@ public enum Capability {
     }
 
     /**
-     * Returns every capability a provider may declare, excluding reserved and inexpressible ones.
-     *
-     * @return the declarable capabilities, as a fresh mutable set
+     * Every capability some Java provider could claim. For the TCK's own checks; adopters list their
+     * claims.
      */
-    public static EnumSet<Capability> declarable() {
+    static EnumSet<Capability> declarable() {
         EnumSet<Capability> declarable = EnumSet.allOf(Capability.class);
         declarable.removeIf(capability -> capability.reserved() || capability.inexpressible());
         return declarable;
-    }
-
-    /**
-     * Returns every declarable capability except the given ones.
-     *
-     * @param excluded capabilities to withhold
-     * @return the declarable capabilities minus {@code excluded}, as a fresh mutable set
-     */
-    public static EnumSet<Capability> declarableExcept(Capability... excluded) {
-        EnumSet<Capability> declared = declarable();
-        for (Capability capability : excluded) {
-            declared.remove(capability);
-        }
-        return declared;
     }
 
     /**
@@ -193,7 +179,7 @@ public enum Capability {
         }
         if (!reservedTags.isEmpty()) {
             throw new IllegalArgumentException("capabilities() declares reserved " + reservedTags
-                    + ", which no scenario in the suite carries; use Capability.declarable() instead.");
+                    + ", which no scenario in the suite carries; remove it.");
         }
         if (!inexpressibleTags.isEmpty()) {
             throw new IllegalArgumentException("capabilities() declares " + inexpressibleTags
@@ -221,12 +207,13 @@ public enum Capability {
      *
      * @param source the scenario's feature file, as Cucumber reports it, or {@code null} if unknown
      * @param tags the scenario's Gherkin tags, including the leading at-sign
-     * @param declared the capabilities the provider declares
+     * @param declared the capabilities the provider claims
      * @throws IllegalStateException if a tag is reserved, or a canonical scenario has an unknown tag
-     * @throws TestAbortedException if a tag gates an inexpressible or an undeclared capability
+     * @throws TestAbortedException if a tag gates a capability that is inexpressible or not claimed
      */
     public static void requireDeclared(URI source, Collection<String> tags, Set<Capability> declared) {
         requireValidVocabulary(source, tags);
+        List<String> unclaimed = new ArrayList<>();
         for (String tag : tags) {
             Optional<Capability> found = fromTag(tag);
             if (!found.isPresent()) {
@@ -235,14 +222,35 @@ public enum Capability {
             }
             Capability capability = found.get();
             if (capability.inexpressible()) {
-                throw new TestAbortedException("Skipped: the Java SDK cannot express capability "
-                        + capability.name() + " (tag " + tag + "); " + capability.inexpressibleBecause()
+                throw new CapabilityGateSkip("Skipped: the Java SDK cannot express capability " + capability.name()
+                        + " (tag " + tag + "); " + capability.inexpressibleBecause()
                         + "; not the provider under test declining.");
             }
             if (!declared.contains(capability)) {
-                throw new TestAbortedException("Skipped: provider does not declare capability " + capability.name()
-                        + " (tag " + tag + "). Declared capabilities: " + declared);
+                unclaimed.add(capability.name() + " (" + tag + ")");
             }
+        }
+        if (!unclaimed.isEmpty()) {
+            throw new CapabilityGateSkip("Skipped: not claimed: " + String.join(", ", unclaimed) + ".");
+        }
+    }
+
+    /**
+     * The requirements the specification makes a {@code MUST} of that are only tested behind this
+     * capability.
+     *
+     * @return the requirements, or {@code null} when there are none
+     */
+    String mustBehind() {
+        switch (this) {
+            case LIFECYCLE:
+                return "requirements 2.8.2 and 2.8.3";
+            case UNAVAILABLE_INIT:
+                return "requirement 2.8.3";
+            case OBJECT:
+                return "requirement 2.2.2.1";
+            default:
+                return null;
         }
     }
 

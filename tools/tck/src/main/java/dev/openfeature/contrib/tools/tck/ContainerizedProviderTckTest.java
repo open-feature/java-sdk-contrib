@@ -134,6 +134,16 @@ public abstract class ContainerizedProviderTckTest extends ProviderTckTest {
     }
 
     /**
+     * Returns how long one control API call may take. A call returns once the backend has acted, so
+     * a backend that needs longer to serve a changed configuration needs a longer bound.
+     *
+     * @return the control call timeout, 30 seconds by default
+     */
+    public Duration controlTimeout() {
+        return HttpBackendControl.DEFAULT_REQUEST_TIMEOUT;
+    }
+
+    /**
      * {@inheritDoc}
      *
      * <p>Starts the Compose stack and waits up to {@link #startupTimeout()} for the control API.
@@ -143,7 +153,9 @@ public abstract class ContainerizedProviderTckTest extends ProviderTckTest {
         compose = startCompose();
         endpoint = new BackendEndpoint(compose, backendService());
         control = new HttpBackendControl(
-                "http://" + endpoint.host() + ":" + endpoint.port(controlPort()), backendConfiguration());
+                "http://" + endpoint.host() + ":" + endpoint.port(controlPort()),
+                backendConfiguration(),
+                controlTimeout());
         control.awaitReady(startupTimeout());
         log.info("Control API ready at {}", control.baseUrl());
     }
