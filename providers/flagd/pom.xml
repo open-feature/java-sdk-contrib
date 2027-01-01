@@ -11,7 +11,7 @@
     </parent>
     <groupId>dev.openfeature.contrib.providers</groupId>
     <artifactId>flagd</artifactId>
-    <version>0.15.0</version> <!--x-release-please-version -->
+    <version>0.15.1</version> <!--x-release-please-version -->
 
     <properties>
         <!--
@@ -25,7 +25,7 @@
         <protobuf-java.min.version>3.25.6</protobuf-java.min.version>
         <com.vmlens.version>1.2.28</com.vmlens.version>
         <!-- Transitive flagd-core version -->
-        <flagd-core.version>[3.0.0,4.0.0)</flagd-core.version>
+        <flagd-core.version>[4.0.0,5.0.0)</flagd-core.version>
         <!-- Match any tck version locally; CI resolves it from the reactor -->
         <tck.version>[0.1.0,)</tck.version>
         <!--
