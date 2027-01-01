@@ -218,6 +218,11 @@
           "type": "xml",
           "path": "/providers/flagd/pom.xml",
           "xpath": "//*[local-name()='project']/*[local-name()='properties']/*[local-name()='tck.version']"
+        },
+        {
+          "type": "xml",
+          "path": "/providers/flagsmith/pom.xml",
+          "xpath": "//*[local-name()='project']/*[local-name()='properties']/*[local-name()='tck.version']"
         }
       ]
     },

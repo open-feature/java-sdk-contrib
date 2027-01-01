@@ -25,28 +25,103 @@
         </developer>
     </developers>
 
+    <properties>
+        <!--
+            Exactly the reactor's tools/tck version, so a build resolves the module in this checkout
+            and never a later release from Central. release-please bumps it with tools/tck (see the
+            xml extra-file in release-please-config.json).
+        -->
+        <tck.version>0.1.1</tck.version>
+    </properties>
+
     <dependencies>
+        <!--
+            tools/tck brings jackson-databind 2.22 and flagsmith-java-client 8.6.0 brings
+            jackson-core and jackson-annotations 2.18; mixed, the client's ObjectMapper dies with
+            NoClassDefFoundError. Keep this at the client's Jackson version.
+        -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>2.18.11</version>
+        </dependency>
+        <dependency>
+            <groupId>dev.openfeature.contrib.tools</groupId>
+            <artifactId>tck</artifactId>
+            <version>${tck.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <version>2.0.5</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Inherits dev.openfeature.javasdk and the test dependencies from the parent pom -->
         <dependency>
             <groupId>com.flagsmith</groupId>
             <artifactId>flagsmith-java-client</artifactId>
-            <version>7.4.3</version>
+            <version>8.6.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.squareup.okhttp3</groupId>
-            <artifactId>okhttp</artifactId>
-            <version>4.12.1</version>
+            <artifactId>okhttp-jvm</artifactId>
+            <version>5.0.0</version>
         </dependency>
 
         <!-- test -->
         <dependency>
             <groupId>com.squareup.okhttp3</groupId>
             <artifactId>mockwebserver</artifactId>
-            <version>4.12.1</version>
+            <version>5.0.0</version>
             <scope>test</scope>
         </dependency>
 
     </dependencies>
+
+    <build>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <!-- The Flagsmith testbed's features, on the classpath where the TCK looks for extensions. -->
+            <testResource>
+                <directory>test-harness/features</directory>
+                <targetPath>extensions</targetPath>
+                <includes>
+                    <include>*.feature</include>
+                </includes>
+            </testResource>
+        </testResources>
+
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.7.0</version>
+                <executions>
+                    <execution>
+                        <id>update-test-harness-submodule</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <!-- run: git submodule update \-\-init test-harness: the TCK suites read its
+                                 compose file and features/ -->
+                            <executable>git</executable>
+                            <arguments>
+                                <argument>submodule</argument>
+                                <argument>update</argument>
+                                <argument>--init</argument>
+                                <argument>test-harness</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

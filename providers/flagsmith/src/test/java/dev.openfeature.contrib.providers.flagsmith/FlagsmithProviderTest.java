@@ -1,5 +1,6 @@
 package dev.openfeature.contrib.providers.flagsmith;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -22,15 +23,16 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import lombok.SneakyThrows;
+import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
-import okhttp3.mockwebserver.QueueDispatcher;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +40,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class FlagsmithProviderTest {
@@ -47,7 +51,7 @@ public class FlagsmithProviderTest {
     public static MockWebServer mockFlagsmithErrorServer;
     public static FlagsmithProvider flagsmithProvider;
 
-    final QueueDispatcher dispatcher = new QueueDispatcher() {
+    final Dispatcher dispatcher = new Dispatcher() {
         @SneakyThrows
         @Override
         public MockResponse dispatch(RecordedRequest request) {
@@ -70,7 +74,7 @@ public class FlagsmithProviderTest {
         }
     };
 
-    final QueueDispatcher errorDispatcher = new QueueDispatcher() {
+    final Dispatcher errorDispatcher = new Dispatcher() {
         @SneakyThrows
         @Override
         public MockResponse dispatch(RecordedRequest request) {
@@ -85,6 +89,8 @@ public class FlagsmithProviderTest {
                 Arguments.of("string_key", "getStringEvaluation", String.class, "string_value"),
                 Arguments.of("int_key", "getIntegerEvaluation", Integer.class, "1"),
                 Arguments.of("double_key", "getDoubleEvaluation", Double.class, "3.141"),
+                Arguments.of("double_string_key", "getDoubleEvaluation", Double.class, "42.42"),
+                Arguments.of("int_string_key", "getIntegerEvaluation", Integer.class, "7"),
                 Arguments.of("object_key", "getObjectEvaluation", Value.class, "{\"name\":\"json\"}"));
     }
 
@@ -210,6 +216,49 @@ public class FlagsmithProviderTest {
                 .localEvaluation(true)
                 .build();
         assertEquals(Integer.valueOf(60), options.getEnvironmentRefreshIntervalSeconds());
+    }
+
+    @Test
+    void shouldMatchIdentitySegmentDuringLocalEvaluation() {
+        mockFlagsmithServer.setDispatcher(new Dispatcher() {
+            @SneakyThrows
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                if (request.getPath().startsWith("/environment-document/")) {
+                    return new MockResponse()
+                            .setBody(readMockResponse("identity-segment-environment-document.json"))
+                            .addHeader("Content-Type", "application/json");
+                }
+                return new MockResponse().setResponseCode(404);
+            }
+        });
+
+        FlagsmithProvider localProvider = new FlagsmithProvider(FlagsmithProviderOptions.builder()
+                .apiKey("ser.API_KEY")
+                .baseUri(String.format("http://localhost:%s", mockFlagsmithServer.getPort()))
+                .localEvaluation(true)
+                .build());
+        try {
+            MutableContext matchingContext = new MutableContext();
+            matchingContext.setTargetingKey("matching-identity");
+
+            await().atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> assertEquals(
+                            "matched",
+                            localProvider
+                                    .getStringEvaluation("identity_feature", "fallback", matchingContext)
+                                    .getValue()));
+
+            MutableContext otherContext = new MutableContext();
+            otherContext.setTargetingKey("other-identity");
+            assertEquals(
+                    "default",
+                    localProvider
+                            .getStringEvaluation("identity_feature", "fallback", otherContext)
+                            .getValue());
+        } finally {
+            localProvider.shutdown();
+        }
     }
 
     @ParameterizedTest
@@ -368,6 +417,58 @@ public class FlagsmithProviderTest {
         assertThrows(
                 GeneralError.class,
                 () -> booleanFlagsmithProvider.getBooleanEvaluation("true_key", false, new MutableContext()));
+    }
+
+    @Test
+    void shouldResolveFloatStoredAsString() {
+        // Flagsmith has no float type, so a float flag is stored as its string form
+        ProviderEvaluation<Double> evaluation =
+                flagsmithProvider.getDoubleEvaluation("float_string_key", 0.1, new MutableContext());
+
+        assertEquals(0.5, evaluation.getValue());
+        assertNull(evaluation.getErrorCode());
+    }
+
+    @Test
+    void shouldReportTypeMismatchForNonNumericStringRequestedAsFloat() {
+        assertThrows(
+                dev.openfeature.sdk.exceptions.TypeMismatchError.class,
+                () -> flagsmithProvider.getDoubleEvaluation("float_invalid_key", 0.1, new MutableContext()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"7.5", " 7", "2147483648", "1e3", "", "seven"})
+    void shouldReportTypeMismatchForTextThatIsNotAWholeNumber(String text) {
+        mockFlagsmithServer.setDispatcher(flagWithTextValue(text));
+
+        assertThrows(
+                dev.openfeature.sdk.exceptions.TypeMismatchError.class,
+                () -> flagsmithProvider.getIntegerEvaluation("text_key", 1, new MutableContext()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-0, 0", "-2147483648, -2147483648"})
+    void shouldResolveAWholeNumberStoredAsText(String text, int expected) {
+        mockFlagsmithServer.setDispatcher(flagWithTextValue(text));
+
+        assertEquals(
+                expected,
+                flagsmithProvider
+                        .getIntegerEvaluation("text_key", 1, new MutableContext())
+                        .getValue());
+    }
+
+    private static Dispatcher flagWithTextValue(String value) {
+        return new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                return new MockResponse()
+                        .setBody(
+                                "[{\"enabled\":true,\"feature\":{\"id\":1,\"type\":\"STANDARD\",\"name\":\"text_key\"},"
+                                        + "\"feature_state_value\":\"" + value + "\"}]")
+                        .addHeader("Content-Type", "application/json");
+            }
+        };
     }
 
     private String readMockResponse(String filename) throws IOException {
