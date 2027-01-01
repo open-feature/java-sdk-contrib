@@ -10,6 +10,7 @@ import dev.openfeature.contrib.tools.tck.Capability;
 import dev.openfeature.contrib.tools.tck.ProviderTck;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
 import dev.openfeature.contrib.tools.tck.TckState;
+import dev.openfeature.contrib.tools.tck.internal.ExtensionFeatureParser;
 import dev.openfeature.sdk.FeatureProvider;
 import dev.openfeature.sdk.Metadata;
 import dev.openfeature.sdk.NoOpProvider;
@@ -20,11 +21,14 @@ import io.cucumber.java.AfterAll;
 import io.cucumber.java.Before;
 import io.cucumber.java.BeforeAll;
 import io.cucumber.java.Scenario;
+import io.cucumber.java.Status;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.awaitility.core.ConditionTimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -70,10 +74,16 @@ public class ProviderSteps extends AbstractSteps {
     }
 
     /**
-     * Restores the backend to the state every scenario starts from.
+     * Restores the backend to the state every scenario starts from, unless the scenario is skipped:
+     * Cucumber still runs the remaining hooks of a skipped scenario.
+     *
+     * @param scenario the scenario about to run
      */
     @Before(order = 10)
-    public void prepareBackend() {
+    public void prepareBackend(Scenario scenario) {
+        if (scenario.getStatus() == Status.SKIPPED) {
+            return;
+        }
         try {
             backend().prepareScenario();
         } catch (RuntimeException e) {
@@ -96,7 +106,8 @@ public class ProviderSteps extends AbstractSteps {
 
     /**
      * Creates the provider under test and registers it under a scenario-scoped domain; only
-     * {@code stable} waits for readiness.
+     * {@code stable} waits, for ready or error and at most {@link ProviderTckHarness#readyTimeout()},
+     * and fails unless the provider is ready.
      *
      * @param flavour either {@code stable} or {@code unavailable}
      */
@@ -129,20 +140,52 @@ public class ProviderSteps extends AbstractSteps {
 
         String domain = "tck-" + UUID.randomUUID();
         OpenFeatureAPI api = OpenFeatureAPI.getInstance();
-        if (waitForReady) {
-            api.setProviderAndWait(domain, provider);
-        } else {
-            api.setProvider(domain, provider);
-        }
-
+        // recorded before registering, so that the teardown replaces a provider that never got ready
         state.provider = provider;
         state.domain = domain;
         state.client = api.getClient(domain);
+
+        AtomicReference<String> error = new AtomicReference<>();
+        if (waitForReady) {
+            // an event may carry no message; "null" still says that an error was reported
+            state.client.onProviderError(details -> error.set(String.valueOf(details.getMessage())));
+        }
+        // never setProviderAndWait: it cannot be bounded, and holds the API lock while it waits
+        api.setProvider(domain, provider);
+        if (waitForReady) {
+            awaitReady(error);
+        }
         log.info(
                 "Registered {} provider {} under domain {}",
                 flavour,
                 provider.getMetadata().getName(),
                 domain);
+    }
+
+    // ready or error, whichever comes first, as setProviderAndWait returned on either
+    private void awaitReady(AtomicReference<String> error) {
+        Duration timeout = harness().readyTimeout();
+        try {
+            await().atMost(timeout.toMillis(), MILLISECONDS)
+                    .pollInterval(10, MILLISECONDS)
+                    .until(() -> {
+                        ProviderState current = state.client.getProviderState();
+                        return current == ProviderState.READY
+                                || current == ProviderState.FATAL
+                                // the handler carries the cause, and runs after the state changes
+                                || current == ProviderState.ERROR && error.get() != null;
+                    });
+        } catch (ConditionTimeoutException e) {
+            throw new AssertionError(notReady("within " + timeout, error), e);
+        }
+        if (state.client.getProviderState() != ProviderState.READY) {
+            throw new AssertionError(notReady("and reported an error", error));
+        }
+    }
+
+    private String notReady(String when, AtomicReference<String> error) {
+        return "The provider did not become ready " + when + "; it is " + state.client.getProviderState()
+                + (error.get() == null ? "" : ": " + error.get());
     }
 
     /**
@@ -166,6 +209,17 @@ public class ProviderSteps extends AbstractSteps {
     }
 
     /**
+     * The step of the scenario that stands in for an extension feature file Cucumber could not
+     * parse; see {@link ExtensionFeatureParser}.
+     *
+     * @param why the parser's message
+     */
+    @Given(ExtensionFeatureParser.LOAD_FAILURE_STEP)
+    public void theExtensionFileCouldNotBeLoaded(String why) {
+        throw new AssertionError(why);
+    }
+
+    /**
      * Asserts that the provider metadata name is not empty (requirement 2.1.1).
      */
     @Then("the provider metadata name should not be empty")
@@ -182,6 +236,7 @@ public class ProviderSteps extends AbstractSteps {
     public void theProviderIsShutDown() {
         FeatureProvider provider = requireProvider();
         long started = System.nanoTime();
+        state.providerCalled = true;
         try {
             provider.shutdown();
         } catch (RuntimeException e) {
@@ -199,6 +254,7 @@ public class ProviderSteps extends AbstractSteps {
     @When("the provider is initialized again")
     public void theProviderIsInitializedAgain() {
         FeatureProvider provider = requireProvider();
+        state.providerCalled = true;
         try {
             provider.initialize(state.context);
         } catch (Exception e) {

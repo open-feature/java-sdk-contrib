@@ -23,9 +23,7 @@ class DeclarationApiTest {
                 .doesNotContain(Capability.CACHING)
                 .contains(Capability.EVENTS, Capability.OBJECT);
 
-        assertThat(Capability.declarableExcept(Capability.STALE))
-                .doesNotContain(Capability.STALE, Capability.CACHING)
-                .contains(Capability.EVENTS);
+        assertThat(Capability.declarable()).doesNotContain(Capability.LARGE_INTEGERS);
 
         assertThatThrownBy(() -> Capability.requireDeclarable(EnumSet.allOf(Capability.class)))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -45,8 +43,6 @@ class DeclarationApiTest {
         // "declare everything" still excludes @caching, the only reserved tag
         assertThat(Capability.CACHING.reserved()).isTrue();
         assertThat(Capability.declarable()).doesNotContain(Capability.CACHING);
-        assertThat(Capability.declarableExcept(Capability.TARGETING))
-                .doesNotContain(Capability.TARGETING, Capability.CACHING);
     }
 
     @Test
@@ -58,14 +54,13 @@ class DeclarationApiTest {
         assertThat(Capability.declarable()).contains(Capability.VARIANTS);
 
         TestAbortedException aborted = catchThrowableOfType(
-                () -> Capability.requireDeclared(
-                        Arrays.asList("@variants"), Capability.declarableExcept(Capability.VARIANTS)),
+                () -> Capability.requireDeclared(Arrays.asList("@variants"), allBut(Capability.VARIANTS)),
                 TestAbortedException.class);
         assertThat(aborted).isNotNull();
         assertThat(aborted)
                 .hasMessageContaining("VARIANTS")
                 .hasMessageContaining("@variants")
-                .hasMessageContaining("does not declare");
+                .hasMessageContaining("not claimed");
     }
 
     @Test
@@ -76,7 +71,7 @@ class DeclarationApiTest {
         assertThat(Capability.declarable())
                 .as("no Java provider may claim it, so \"everything\" does not include it")
                 .doesNotContain(Capability.LARGE_INTEGERS);
-        assertThat(Capability.declarableExcept(Capability.EVENTS))
+        assertThat(allBut(Capability.EVENTS))
                 .as("nor does \"everything except\", which is what the adoptions call")
                 .doesNotContain(Capability.LARGE_INTEGERS);
 
@@ -123,20 +118,19 @@ class DeclarationApiTest {
 
         // same distinction in the skip message
         TestAbortedException undeclared = catchThrowableOfType(
-                () -> Capability.requireDeclared(
-                        Arrays.asList("@variants"), Capability.declarableExcept(Capability.VARIANTS)),
+                () -> Capability.requireDeclared(Arrays.asList("@variants"), allBut(Capability.VARIANTS)),
                 TestAbortedException.class);
         TestAbortedException unaskable = catchThrowableOfType(
                 () -> Capability.requireDeclared(Arrays.asList("@large-integers"), Capability.declarable()),
                 TestAbortedException.class);
 
-        assertThat(undeclared).hasMessageContaining("provider does not declare capability");
+        assertThat(undeclared).hasMessageContaining("not claimed: VARIANTS");
         assertThat(unaskable)
                 .hasMessageContaining("the Java SDK cannot express capability LARGE_INTEGERS")
                 .hasMessageContaining("Client.getIntegerDetails")
                 .as("not the provider's decision, and the reason has to say so")
                 .hasMessageContaining("not the provider under test declining");
-        assertThat(unaskable.getMessage()).doesNotContain("provider does not declare");
+        assertThat(unaskable.getMessage()).doesNotContain("not claimed");
 
         // inexpressible reason wins regardless of declaration
         TestAbortedException evenIfSomehowDeclared = catchThrowableOfType(
@@ -173,7 +167,7 @@ class DeclarationApiTest {
         assertThat(aborted)
                 .hasMessageContaining("REINITIALIZATION")
                 .hasMessageContaining("@reinitialization")
-                .hasMessageContaining("does not declare");
+                .hasMessageContaining("not claimed");
     }
 
     @Test
@@ -201,9 +195,14 @@ class DeclarationApiTest {
         assertThat(tracked.issue).isEqualTo("https://example.invalid/1234");
         assertThat(tracked.summary).isEqualTo("0.5 as an integer returns 0");
 
-        KnownDeviation untracked = KnownDeviation.untracked(null, "a gap against a mandatory scenario");
-        assertThat(untracked.capability).isNull();
-        assertThat(untracked.issue).isNull();
+        KnownDeviation basic = KnownDeviation.untrackedBasic("Resolve values", "a gap against a basic scenario");
+        assertThat(basic.capability).isNull();
+        assertThat(basic.scenario).isEqualTo("Resolve values");
+        assertThat(basic.issue).isNull();
+
+        assertThatThrownBy(() -> KnownDeviation.untracked(null, "names nothing"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("untrackedBasic");
     }
 
     @Test
@@ -239,8 +238,7 @@ class DeclarationApiTest {
                 .as("it is not a reservation, and the message must not read as one")
                 .hasMessageNotContaining("no scenario in the suite carries");
 
-        // null means a mandatory-scenario gap; ordinary capabilities still allowed
-        assertThat(KnownDeviation.untracked(null, "a mandatory gap").capability).isNull();
+        // ordinary capabilities are allowed
         assertThat(KnownDeviation.untracked(Capability.DISABLED_FLAGS, "withheld and skipped").capability)
                 .isEqualTo("@disabled-flags");
     }
@@ -253,10 +251,10 @@ class DeclarationApiTest {
     }
 
     @Test
-    @DisplayName("an adopter declares nothing by default, which is silence rather than a claim")
+    @DisplayName("an adopter claims nothing by default, and has no deviation to declare")
     void theDefaultsAreSilence() {
         assertThat(new TckSuiteFixture().knownDeviations()).isEmpty();
-        assertThat(new TckSuiteFixture().capabilities()).isEqualTo(Capability.declarable());
+        assertThat(new TckSuiteFixture().capabilities()).isEmpty();
     }
 
     @Test
@@ -292,5 +290,11 @@ class DeclarationApiTest {
         public String configuration() {
             return "a-name-of-my-own";
         }
+    }
+
+    private static Set<Capability> allBut(Capability withheld) {
+        EnumSet<Capability> claimed = Capability.declarable();
+        claimed.remove(withheld);
+        return claimed;
     }
 }

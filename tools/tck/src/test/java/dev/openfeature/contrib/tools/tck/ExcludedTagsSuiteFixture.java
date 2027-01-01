@@ -48,9 +48,12 @@ public class ExcludedTagsSuiteFixture implements ProviderTckHarness {
         return control.createProvider();
     }
 
-    /** Declares {@code @events}, so only the exclusion can skip the scenario carrying it. */
+    /**
+     * Claims {@code @events}, so only the exclusion can skip the scenario carrying it; with
+     * {@code @configuration-change}, without which {@code @events} alone could not be tested.
+     */
     @Override
     public Set<Capability> capabilities() {
-        return EnumSet.of(Capability.EVENTS);
+        return EnumSet.of(Capability.EVENTS, Capability.CONFIGURATION_CHANGE);
     }
 }

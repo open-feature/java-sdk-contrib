@@ -17,6 +17,7 @@ import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.math.BigDecimal;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,6 +55,9 @@ public class FlagSteps extends AbstractSteps {
     @When("the flag was evaluated with details")
     public void theFlagWasEvaluatedWithDetails() {
         FlagUnderTest flag = state.flag;
+        // so that an evaluation which throws cannot be judged by the one before it
+        state.evaluation = null;
+        state.providerCalled = true;
         try {
             switch (flag.type()) {
                 case "Boolean":
@@ -213,6 +217,10 @@ public class FlagSteps extends AbstractSteps {
      */
     @Then("no exception should have been thrown")
     public void noExceptionShouldHaveBeenThrown() {
+        assertThat(state.providerCalled || state.evaluation != null || state.thrown != null)
+                .withFailMessage("Nothing was called, so there is no call that could have thrown. Did the scenario "
+                        + "forget to evaluate a flag, shut the provider down or initialize it?")
+                .isTrue();
         assertThat(state.thrown)
                 .withFailMessage(
                         "%s threw %s, but the scenario expected it to return normally.", state.thrownBy, state.thrown)
@@ -296,8 +304,11 @@ public class FlagSteps extends AbstractSteps {
                 break;
             case "Integer":
                 // parsed as a long, because metadata is not read back through getIntegerDetails and
-                // a provider may carry a number wider than 32 bits
-                assertThat(numberOf(actual, where).longValue()).as(where).isEqualTo(Long.parseLong(value));
+                // a provider may carry a number wider than 32 bits. Compared exactly: 1 and 1.0 are
+                // the same number, 1.5 is not 1, and a long is not rounded through a double
+                assertThat(new BigDecimal(numberOf(actual, where).toString()))
+                        .as(where)
+                        .isEqualByComparingTo(BigDecimal.valueOf(Long.parseLong(value)));
                 break;
             case "Float":
                 assertThat(numberOf(actual, where).doubleValue())

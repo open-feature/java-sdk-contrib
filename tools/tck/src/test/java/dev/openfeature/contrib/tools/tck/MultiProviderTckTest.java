@@ -26,13 +26,13 @@ public class MultiProviderTckTest extends ProviderTckTest {
     }
 
     /**
-     * Omits CONFIGURATION_CHANGE since MultiProvider swallows child events; remove once
+     * Omits CONFIGURATION_CHANGE since MultiProvider swallows child events; add it, and EVENTS, once
      * <a href="https://github.com/open-feature/java-sdk/issues/1882">java-sdk#1882</a> is fixed.
+     * EVENTS alone has no scenario to test it.
      */
     @Override
     public Set<Capability> capabilities() {
         return EnumSet.of(
-                Capability.EVENTS,
                 Capability.OBJECT,
                 Capability.VARIANTS,
                 Capability.DISABLED_FLAGS,

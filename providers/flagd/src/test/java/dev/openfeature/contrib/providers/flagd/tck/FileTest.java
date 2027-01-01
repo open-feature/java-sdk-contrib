@@ -24,9 +24,9 @@ import java.util.Set;
  * {@code @reconnect}, which connect to flagd over gRPC, which this resolver never does; and, by
  * name in {@link #excludedScenarios()}, the {@code events.feature} outage chains, which need an
  * outage the control API cannot stage for a file already on disk, and one flag-set metadata
- * scenario this resolver fails. The rest of {@code @ext-connection} runs: {@code Provider
- * unavailable} means a missing file here, and {@code Unchanged flag is not part of the change event
- * payload} needs no connection.
+ * scenario this resolver fails. Of the rest of {@code @ext-connection}, {@code Provider unavailable}
+ * is not claimed, see {@link #capabilities()}, and {@code Unchanged flag is not part of the change
+ * event payload} runs: it needs no connection.
  *
  * <p>The {@code @metadata-provider} scenarios name a {@code selector-} flag file. The launchpad
  * copies each of them next to {@code allFlags.json} for file-mode providers, so
@@ -89,10 +89,9 @@ public class FileTest extends AbstractResolverTest {
     /**
      * {@inheritDoc}
      *
-     * <p>The claims of {@link AbstractResolverTest#capabilities()} without {@link Capability#STALE}.
-     * The provider can go stale here, but the only outage the control API can stage is stopping
-     * flagd's listeners, and a file already on disk survives that, so nothing would cause the stale
-     * event the scenario waits for.
+     * <p>The claims of {@link AbstractResolverTest#capabilities()} without {@link Capability#STALE}
+     * and {@link Capability#UNAVAILABLE_INIT}: this resolver reads a file and has no connection to
+     * lose or to fail to open, and Appendix F leaves both unclaimed for a provider without a backend.
      *
      * <p>{@link Capability#CONFIGURATION_CHANGE} is claimed: the control API rewrites the files in
      * the mounted volume, so the change reaches this provider through {@link #POLL_INTERVAL_MS}
@@ -104,7 +103,6 @@ public class FileTest extends AbstractResolverTest {
                 Capability.LIFECYCLE,
                 Capability.EVENTS,
                 Capability.CONFIGURATION_CHANGE,
-                Capability.UNAVAILABLE_INIT,
                 Capability.OBJECT,
                 Capability.VARIANTS,
                 Capability.DISABLED_FLAGS,
