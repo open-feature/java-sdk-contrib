@@ -8,6 +8,7 @@ import dev.openfeature.contrib.tools.flagd.core.model.FeatureFlag;
 import dev.openfeature.contrib.tools.flagd.core.model.FlagParser;
 import dev.openfeature.contrib.tools.flagd.core.model.FlagParsingResult;
 import dev.openfeature.contrib.tools.flagd.core.targeting.Operator;
+import dev.openfeature.contrib.tools.flagd.core.targeting.ResolveResult;
 import dev.openfeature.contrib.tools.flagd.core.targeting.TargetingRuleException;
 import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.EvaluationContext;
@@ -23,6 +24,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock.ReadLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock.WriteLock;
@@ -96,6 +98,7 @@ public class FlagdCore implements Evaluator {
     public void setFlags(String flagConfigurationJson) throws FlagStoreException {
         try {
             FlagParsingResult parsingResult = FlagParser.parseString(flagConfigurationJson, throwIfInvalid);
+            warnUnsafeNumericVariants(parsingResult.getFlags());
             writeLock.lock();
             try {
                 flags.clear();
@@ -121,6 +124,7 @@ public class FlagdCore implements Evaluator {
     public List<String> setFlagsAndGetChangedKeys(String flagConfigurationJson) throws FlagStoreException {
         try {
             FlagParsingResult parsingResult = FlagParser.parseString(flagConfigurationJson, throwIfInvalid);
+            warnUnsafeNumericVariants(parsingResult.getFlags());
             List<String> changedKeys;
             writeLock.lock();
             try {
@@ -206,7 +210,7 @@ public class FlagdCore implements Evaluator {
             return ProviderEvaluation.<T>builder()
                     .errorMessage("flag: " + key + " not found")
                     .errorCode(ErrorCode.FLAG_NOT_FOUND)
-                    .flagMetadata(getFlagMetadata(currentFlagSetMetadata, null))
+                    .flagMetadata(getFlagMetadata(currentFlagSetMetadata, null, null))
                     .build();
         }
 
@@ -215,25 +219,36 @@ public class FlagdCore implements Evaluator {
             return ProviderEvaluation.<T>builder()
                     .value(defaultValue)
                     .reason(Reason.DISABLED.toString())
-                    .flagMetadata(getFlagMetadata(currentFlagSetMetadata, flag))
+                    .flagMetadata(getFlagMetadata(currentFlagSetMetadata, flag, null))
                     .build();
         }
 
         final String resolvedVariant;
         final String reason;
+        Map<String, Object> ruleMetadata = null;
 
         if (EMPTY_TARGETING_STRING.equals(flag.getTargeting())) {
             resolvedVariant = flag.getDefaultVariant();
-            reason = Reason.STATIC.toString();
+            reason = StringUtils.isEmpty(resolvedVariant) ? Reason.DEFAULT.toString() : Reason.STATIC.toString();
         } else {
             try {
-                final Object jsonResolved = operator.apply(key, flag.getTargeting(), ctx);
+                Object jsonResolved = operator.apply(key, flag.getTargeting(), ctx);
+                String ruleReason = null;
+                if (jsonResolved instanceof ResolveResult) {
+                    final ResolveResult resolved = (ResolveResult) jsonResolved;
+                    jsonResolved = resolved.getVariant();
+                    ruleReason = resolved.getReason();
+                    ruleMetadata = resolved.getMetadata();
+                }
                 if (jsonResolved == null) {
                     resolvedVariant = flag.getDefaultVariant();
-                    reason = Reason.DEFAULT.toString();
                 } else {
                     resolvedVariant = jsonResolved.toString(); // convert to string to support shorthand
-                    reason = Reason.TARGETING_MATCH.toString();
+                }
+                if (ruleReason != null) {
+                    reason = ruleReason;
+                } else {
+                    reason = jsonResolved == null ? Reason.DEFAULT.toString() : Reason.TARGETING_MATCH.toString();
                 }
             } catch (TargetingRuleException e) {
                 String message = String.format("error evaluating targeting rule for flag %s", key);
@@ -245,11 +260,12 @@ public class FlagdCore implements Evaluator {
         // check variant existence
         Object value = flag.getVariants().get(resolvedVariant);
         if (value == null) {
+            // no variant means no value (code default); reasons only affect telemetry and side effects such as caching
             if (StringUtils.isEmpty(resolvedVariant) && StringUtils.isEmpty(flag.getDefaultVariant())) {
                 return ProviderEvaluation.<T>builder()
                         .value(defaultValue)
-                        .reason(Reason.DEFAULT.toString())
-                        .flagMetadata(getFlagMetadata(currentFlagSetMetadata, flag))
+                        .reason(reason)
+                        .flagMetadata(getFlagMetadata(currentFlagSetMetadata, flag, ruleMetadata))
                         .build();
             }
 
@@ -257,12 +273,14 @@ public class FlagdCore implements Evaluator {
             log.debug(message);
             throw new GeneralError(message);
         }
-        if (value instanceof Integer && type == Double.class) {
-            // if this is an integer and we are trying to resolve a double, convert
-            value = ((Integer) value).doubleValue();
+        if ((value instanceof Integer || value instanceof Long) && type == Double.class) {
+            // whole numbers within the safe range widen to a double without loss
+            value = ((Number) value).doubleValue();
         } else if (value instanceof Double && type == Integer.class) {
-            // if this is a double and we are trying to resolve an integer, convert
-            value = ((Double) value).intValue();
+            value = narrowedToInt((Double) value, key);
+        }
+        if (value instanceof Number && !isSafeRange((Number) value)) {
+            throw mismatch(key, ((Number) value).doubleValue(), "is outside [-(2^53-1), 2^53-1]");
         }
         if (!type.isAssignableFrom(value.getClass())) {
             String message = "returning default variant for flagKey: %s, type not valid";
@@ -274,25 +292,75 @@ public class FlagdCore implements Evaluator {
                 .value((T) value)
                 .variant(resolvedVariant)
                 .reason(reason)
-                .flagMetadata(getFlagMetadata(currentFlagSetMetadata, flag))
+                .flagMetadata(getFlagMetadata(currentFlagSetMetadata, flag, ruleMetadata))
                 .build();
     }
 
-    private static ImmutableMetadata getFlagMetadata(Map<String, Object> currentFlagSetMetadata, FeatureFlag flag) {
+    /**
+     * Returns a flag's number as an int, or reports a type mismatch when it cannot be one.
+     *
+     * <p>Narrowing is offered because a ruleset may carry 10 as 10.0 and a caller asking for an
+     * integer should still get 10. It is refused when something would be lost -- a fraction, or a
+     * magnitude an int cannot hold -- because a caller handed 0 for a flag worth 0.5 cannot tell
+     * that from a flag worth 0. flagd enforces the same rule from v0.18.1, so the in-process and
+     * RPC resolvers answer alike.
+     *
+     * @param value the resolved number
+     * @param key the flag it came from, named in the message
+     * @return the value as an int
+     * @throws TypeMismatchError if the value is not an integer, or is one an int cannot hold
+     */
+    private static int narrowedToInt(double value, String key) {
+        // Math.floor leaves an infinity alone and NaN is equal to nothing, so the first test takes
+        // NaN and every fraction, and the second takes the infinities along with the merely too big.
+        if (value != Math.floor(value)) {
+            throw mismatch(key, value, "is not an integer");
+        }
+        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            throw mismatch(key, value, "is outside the range of a 32-bit integer");
+        }
+        return (int) value;
+    }
+
+    // 2^53-1, largest integer exactly representable as a double
+    static final long MAX_SAFE_INTEGER = 9007199254740991L;
+
+    private static boolean isSafeRange(Number n) {
+        return Math.abs(n.doubleValue()) <= MAX_SAFE_INTEGER;
+    }
+
+    private static void warnUnsafeNumericVariants(Map<String, FeatureFlag> parsed) {
+        for (Map.Entry<String, FeatureFlag> flag : parsed.entrySet()) {
+            // invalid configs may have null flags or omit variants
+            if (flag.getValue() == null || flag.getValue().getVariants() == null) {
+                continue;
+            }
+            Map<String, Object> variants = flag.getValue().getVariants();
+            for (Map.Entry<String, Object> variant : variants.entrySet()) {
+                if (variant.getValue() instanceof Number && !isSafeRange((Number) variant.getValue())) {
+                    log.warn(
+                            "variant '{}' of flag '{}' is outside [-(2^53-1), 2^53-1] and will not resolve",
+                            variant.getKey(),
+                            flag.getKey());
+                }
+            }
+        }
+    }
+
+    private static TypeMismatchError mismatch(String key, double value, String why) {
+        String message = String.format("flagKey: %s resolved to %s, which %s", key, value, why);
+        log.debug(message);
+        return new TypeMismatchError(message);
+    }
+
+    // later sources overwrite earlier ones: flag set, then flag, then the resolve rule
+    private static ImmutableMetadata getFlagMetadata(
+            Map<String, Object> currentFlagSetMetadata, FeatureFlag flag, Map<String, Object> ruleMetadata) {
         ImmutableMetadata.ImmutableMetadataBuilder metadataBuilder = ImmutableMetadata.builder();
-
-        if (currentFlagSetMetadata != null) {
-            for (Map.Entry<String, Object> entry : currentFlagSetMetadata.entrySet()) {
-                addEntryToMetadataBuilder(metadataBuilder, entry.getKey(), entry.getValue());
-            }
-        }
-
-        if (flag != null && flag.getMetadata() != null) {
-            for (Map.Entry<String, Object> entry : flag.getMetadata().entrySet()) {
-                addEntryToMetadataBuilder(metadataBuilder, entry.getKey(), entry.getValue());
-            }
-        }
-
+        Stream.of(currentFlagSetMetadata, flag != null ? flag.getMetadata() : null, ruleMetadata)
+                .filter(Objects::nonNull)
+                .flatMap(metadata -> metadata.entrySet().stream())
+                .forEach(entry -> addEntryToMetadataBuilder(metadataBuilder, entry.getKey(), entry.getValue()));
         return metadataBuilder.build();
     }
 

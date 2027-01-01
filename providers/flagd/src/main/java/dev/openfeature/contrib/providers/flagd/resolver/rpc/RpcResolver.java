@@ -187,13 +187,13 @@ public final class RpcResolver implements Resolver {
      */
     public ProviderEvaluation<Integer> integerEvaluation(String key, Integer defaultValue, EvaluationContext ctx) {
         ResolveIntRequest request = ResolveIntRequest.newBuilder().buildPartial();
-        return resolve(
-                key,
-                defaultValue,
-                ctx,
-                request,
-                getBlockingStub()::resolveInt,
-                (Object value) -> ((Long) value).intValue());
+        return resolve(key, defaultValue, ctx, request, getBlockingStub()::resolveInt, (Object value) -> {
+            long asLong = (Long) value;
+            if (asLong < Integer.MIN_VALUE || asLong > Integer.MAX_VALUE) {
+                throw new TypeMismatchError("integer value out of 32-bit range for flag: " + key);
+            }
+            return (int) asLong;
+        });
     }
 
     /**
@@ -258,7 +258,8 @@ public final class RpcResolver implements Resolver {
         final String variant = getField(response, Config.VARIANT_FIELD);
 
         final ProviderEvaluation.ProviderEvaluationBuilder<ValT, ?, ?> resultBuilder;
-        if (variant.isEmpty() && ("DEFAULT".equals(reason) || "DISABLED".equals(reason))) {
+        // no variant means no value (code default); reasons only affect telemetry and side effects such as caching
+        if (variant.isEmpty()) {
             resultBuilder = ProviderEvaluation.<ValT>builder().value(defaultValue);
         } else {
             resultBuilder = ProviderEvaluation.<ValT>builder().value(value).variant(variant);
