@@ -206,6 +206,17 @@ class DeclarationApiTest {
     }
 
     @Test
+    @DisplayName("an issue that is not a URI is refused")
+    void anIssueMustBeAUri() {
+        assertThatThrownBy(() -> KnownDeviation.tracked(Capability.OBJECT, "see issue 12", "gap"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not a URI");
+        assertThatThrownBy(() -> KnownDeviation.trackedBasic("Resolve values", "#12", "gap"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("not a URI");
+    }
+
+    @Test
     @DisplayName("a deviation must say what the gap is")
     void deviationsMustCarryASummary() {
         // a deviation without a summary cannot be acted on

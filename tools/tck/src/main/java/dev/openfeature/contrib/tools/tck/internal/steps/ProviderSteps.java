@@ -10,6 +10,7 @@ import dev.openfeature.contrib.tools.tck.Capability;
 import dev.openfeature.contrib.tools.tck.ProviderTck;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
 import dev.openfeature.contrib.tools.tck.TckState;
+import dev.openfeature.contrib.tools.tck.TckVerdict;
 import dev.openfeature.contrib.tools.tck.internal.ExtensionFeatureParser;
 import dev.openfeature.sdk.FeatureProvider;
 import dev.openfeature.sdk.Metadata;
@@ -154,6 +155,7 @@ public class ProviderSteps extends AbstractSteps {
         api.setProvider(domain, provider);
         if (waitForReady) {
             awaitReady(error);
+            TckVerdict.providerRegistered(provider.getMetadata().getName());
         }
         log.info(
                 "Registered {} provider {} under domain {}",

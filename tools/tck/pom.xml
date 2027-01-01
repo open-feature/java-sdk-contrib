@@ -75,6 +75,12 @@
             <artifactId>cucumber-core</artifactId>
             <!-- version managed by cucumber-bom in parent -->
         </dependency>
+        <!-- the results of a conformance report -->
+        <dependency>
+            <groupId>io.cucumber</groupId>
+            <artifactId>messages</artifactId>
+            <!-- version managed by cucumber-bom in parent -->
+        </dependency>
 
         <!--
             The container TckObjectFactory builds, not io.cucumber:cucumber-picocontainer. That
@@ -156,9 +162,26 @@
             <!-- version managed by junit-bom in parent -->
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>1.5.9</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
+        <!-- only the version is filtered in; the shared assets are copied verbatim -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>src/main/resources-filtered</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
+
         <plugins>
             <!-- phase 1: move spec submodule working tree to the pinned commit -->
             <plugin>

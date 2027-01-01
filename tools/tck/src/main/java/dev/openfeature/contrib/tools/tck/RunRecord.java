@@ -27,6 +27,8 @@ final class RunRecord {
         String gate;
         /** Why anything else skipped it. */
         String skip;
+        /** Whether a step ran a definition other than the TCK's. */
+        boolean foreignStep;
 
         Observed(String uri, int line, String name) {
             this.uri = uri;
@@ -61,7 +63,9 @@ final class RunRecord {
     /** Whether the suite selects extension scenarios by tag, and so expects there to be some. */
     boolean selectsExtensions;
 
-    String backend;
+    BackendType backendType;
+    String backendDescription;
+    String provider;
     String backendFailure;
     String refusal;
     /** What failed around the scenarios, by whose code it was; the same message once. */
@@ -82,6 +86,11 @@ final class RunRecord {
 
     void runFailed(boolean adopters, String why) {
         (adopters ? ownRunErrors : conformanceRunErrors).add(why);
+    }
+
+    /** The kind of backend that started and its description, or {@code null} when none did. */
+    String backend() {
+        return backendType == null ? null : backendType.wireValue() + " (" + backendDescription + ")";
     }
 
     Observed observed(TestCase testCase) {

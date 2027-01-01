@@ -23,14 +23,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Asserts the packaged canonical assets match the pinned spec revision, by digest. To move the pin,
- * update the {@code spec} gitlink, {@link #PINNED_REVISION} and {@link #PINNED_DIGEST} in one commit.
+ * update the {@code spec} gitlink, {@link ConformanceReport#SPEC_REVISION} and {@link #PINNED_DIGEST} in one commit.
  */
 class CanonicalAssetDigestTest {
 
-    /** The open-feature/spec commit the packaged assets come from; must match the submodule HEAD. */
-    static final String PINNED_REVISION = "10b1a610ed0afe6bf0e38b441d7362f5a76cb47d";
-
-    /** SHA-256 of the three asset trees at {@link #PINNED_REVISION}, as {@link #digest} computes it. */
+    /** SHA-256 of the three asset trees at {@link ConformanceReport#SPEC_REVISION}, as {@link #digest} computes it. */
     static final String PINNED_DIGEST = "7a753b5f5f60248336d93f565bc12ad844af9f04de40867916b98f283363354b";
 
     /** The generated resource directories, in the order they are digested. */
@@ -46,8 +43,8 @@ class CanonicalAssetDigestTest {
                                 + "  expected %s%n"
                                 + "  actual   %s%n"
                                 + "Run `git submodule update --init tools/tck/spec` (HEAD must be %s) and rebuild "
-                                + "with `clean`. If moving the pin, update PINNED_REVISION and PINNED_DIGEST.",
-                        PINNED_REVISION, PINNED_DIGEST, actual, PINNED_REVISION)
+                                + "with `clean`. If moving the pin, update SPEC_REVISION and PINNED_DIGEST.",
+                        ConformanceReport.SPEC_REVISION, PINNED_DIGEST, actual, ConformanceReport.SPEC_REVISION)
                 .isEqualTo(PINNED_DIGEST);
     }
 

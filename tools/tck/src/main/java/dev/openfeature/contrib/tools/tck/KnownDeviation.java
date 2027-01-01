@@ -1,6 +1,8 @@
 package dev.openfeature.contrib.tools.tck;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.net.URI;
+import java.net.URISyntaxException;
 
 /**
  * A known defect: either one that keeps a capability unclaimed, so that a reader can tell it from a
@@ -30,6 +32,7 @@ public final class KnownDeviation {
 
     private KnownDeviation(Capability capability, String scenario, String issue, String summary) {
         requireSummary(summary);
+        requireUri(issue);
         this.capability = capability == null ? null : capability.tag();
         this.scenario = scenario;
         this.issue = issue;
@@ -46,6 +49,20 @@ public final class KnownDeviation {
         if (summary == null || summary.trim().isEmpty()) {
             throw new IllegalArgumentException(
                     "knownDeviations() records a deviation with no summary; describe what the provider gets wrong.");
+        }
+    }
+
+    // the report schema has the issue as a URI
+    private static void requireUri(String issue) {
+        boolean valid;
+        try {
+            valid = issue == null || new URI(issue).isAbsolute();
+        } catch (URISyntaxException e) {
+            valid = false;
+        }
+        if (!valid) {
+            throw new IllegalArgumentException("knownDeviations() records the issue \"" + issue
+                    + "\", which is not a URI; give a link, or use untracked(..) or untrackedBasic(..).");
         }
     }
 
@@ -85,12 +102,14 @@ public final class KnownDeviation {
 
     /**
      * Records the defect that keeps a capability unclaimed, tracked in an issue; the preferred form.
+     * An issue that is not a URI, such as {@code #12}, is refused.
      *
      * @param capability the unclaimed capability
      * @param issue a URI where the gap is tracked
      * @param summary what the gap is; required
      * @return the deviation, ready to declare
-     * @throws IllegalArgumentException if the capability is missing, reserved or inexpressible
+     * @throws IllegalArgumentException if the capability is missing, reserved or inexpressible, or
+     *     the issue is not a URI
      */
     public static KnownDeviation tracked(Capability capability, String issue, String summary) {
         return new KnownDeviation(requireDeviable(capability), null, issue, summary);
@@ -110,12 +129,13 @@ public final class KnownDeviation {
 
     /**
      * Records the defect that makes a basic scenario fail, tracked in an issue. The run still fails.
+     * An issue that is not a URI, such as {@code #12}, is refused.
      *
      * @param scenario the basic scenario's name, as the feature file spells it
      * @param issue a URI where the gap is tracked
      * @param summary what the gap is; required
      * @return the deviation, ready to declare
-     * @throws IllegalArgumentException if the scenario name is missing
+     * @throws IllegalArgumentException if the scenario name is missing or the issue is not a URI
      */
     public static KnownDeviation trackedBasic(String scenario, String issue, String summary) {
         return new KnownDeviation(null, requireScenario(scenario), issue, summary);

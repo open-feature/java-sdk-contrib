@@ -1,8 +1,6 @@
 package dev.openfeature.contrib.tools.tck.internal.steps;
 
-import dev.openfeature.contrib.tools.tck.AdopterTags;
 import dev.openfeature.contrib.tools.tck.BackendControl;
-import dev.openfeature.contrib.tools.tck.Capability;
 import dev.openfeature.contrib.tools.tck.ProviderTckHarness;
 import dev.openfeature.contrib.tools.tck.TckVerdict;
 import dev.openfeature.contrib.tools.tck.internal.TckSuiteListener;
@@ -53,8 +51,6 @@ final class TckLifecycle {
         try {
             ProviderTckHarness harness = discoverHarness();
             log.info("Provider TCK harness: {}", harness.getClass().getName());
-            Capability.requireDeclarable(harness.capabilities());
-            AdopterTags.requireValid(harness.getClass());
             TckVerdict.begin(harness);
         } catch (RuntimeException | Error e) {
             TckVerdict.refused(e);

@@ -575,7 +575,7 @@ class RunVerdictTest {
         assertThat(run().report()).noneMatch(line -> line.contains("outdated"));
     }
 
-    private static void breakBooleanFlag() {
+    static void breakBooleanFlag() {
         Scripted.tweak = provider -> provider.updateFlag(
                 "boolean-flag",
                 Flag.<Boolean>builder()
@@ -591,7 +591,7 @@ class RunVerdictTest {
     }
 
     /** Runs the fixture with another classpath root, as an adopter's test resources would be one. */
-    private static RunVerdict runWith(Path root) throws IOException {
+    static RunVerdict runWith(Path root) throws IOException {
         return runWith(root, ScriptedSuiteFixture.class);
     }
 
@@ -612,7 +612,7 @@ class RunVerdictTest {
         }
     }
 
-    private static RunVerdict run(String... configuration) {
+    static RunVerdict run(String... configuration) {
         LauncherDiscoveryRequestBuilder request = LauncherDiscoveryRequestBuilder.request()
                 .selectors(DiscoverySelectors.selectClass(ScriptedSuiteFixture.class));
         for (int i = 0; i < configuration.length; i += 2) {
