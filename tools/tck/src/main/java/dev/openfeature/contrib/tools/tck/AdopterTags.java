@@ -1,5 +1,6 @@
 package dev.openfeature.contrib.tools.tck;
 
+import dev.openfeature.contrib.tools.tck.internal.ExtensionFeatureParser;
 import java.lang.annotation.Annotation;
 import java.net.URI;
 import java.util.ArrayList;
@@ -60,7 +61,8 @@ public final class AdopterTags {
         requireValid(harness);
         // before any skip, so an exclude cannot mask a reserved tag on the scenario
         Capability.requireValidVocabulary(source, tags);
-        if (Capability.isCanonical(source)) {
+        // the stand-in for a file that did not load: no selection may hide it
+        if (Capability.isCanonical(source) || tags.contains(ExtensionFeatureParser.LOAD_FAILURE_TAG)) {
             return;
         }
         Set<String> excluded = excluded(harness);

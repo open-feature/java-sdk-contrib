@@ -35,6 +35,13 @@ public class TckState {
     /** A previously resolved value, so a later evaluation can be asserted to differ. */
     public Object rememberedValue;
 
+    /**
+     * Whether a step called the provider under test. {@code no exception should have been thrown}
+     * fails when nothing did; an extension step that calls the provider and is checked by it sets
+     * this.
+     */
+    public boolean providerCalled;
+
     /** Exception from the most recent provider call, recorded rather than propagated. */
     public Exception thrown;
 

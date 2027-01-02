@@ -6,33 +6,27 @@ import dev.openfeature.contrib.tools.tck.BackendEndpoint;
 import dev.openfeature.contrib.tools.tck.Capability;
 import dev.openfeature.contrib.tools.tck.TckExcludeTags;
 import dev.openfeature.contrib.tools.tck.TckIncludeTags;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
-import org.apache.commons.io.FileUtils;
 
 /**
  * Runs the OpenFeature Provider TCK against the flagd provider in file mode.
  *
  * <p>This resolver reads its ruleset from a file instead of a socket, so the stack has to put that
  * file where this JVM can see it. The testbed's Compose file mounts {@code $FLAGS_DIR} at
- * {@code /flags}, where its launchpad writes {@code allFlags.json}, so naming a host directory
- * through {@link #composeEnvironment()} is all it takes.
+ * {@code /flags}, where its launchpad writes {@code allFlags.json}, and {@link #flagsDir()} is the
+ * host directory every suite here names for it.
  *
  * <p>Extension exclusions, beyond the two every suite makes: {@code @customCert} and
  * {@code @reconnect}, which connect to flagd over gRPC, which this resolver never does; and, by
  * name in {@link #excludedScenarios()}, the {@code events.feature} outage chains, which need an
  * outage the control API cannot stage for a file already on disk, and one flag-set metadata
- * scenario this resolver fails. The rest of {@code @ext-connection} runs: {@code Provider
- * unavailable} means a missing file here, and {@code Unchanged flag is not part of the change event
- * payload} needs no connection.
+ * scenario this resolver fails. Of the rest of {@code @ext-connection}, {@code Provider unavailable}
+ * is not claimed, see {@link #capabilities()}, and {@code Unchanged flag is not part of the change
+ * event payload} runs: it needs no connection.
  *
  * <p>The {@code @metadata-provider} scenarios name a {@code selector-} flag file. The launchpad
  * copies each of them next to {@code allFlags.json} for file-mode providers, so
@@ -43,15 +37,6 @@ import org.apache.commons.io.FileUtils;
 // runs that feature directly.
 @TckExcludeTags({"@customCert", "@reconnect", "@fractional-v2", "@ext-config"})
 public class FileTest extends AbstractResolverTest {
-
-    /**
-     * Where the testbed writes its flags and this provider reads them.
-     *
-     * <p>A fixed name under the module's gitignored {@code tmp/}, cleared on the way in, so a crashed
-     * run leaves one directory behind instead of one more each time. Static because
-     * {@code beginSuite()} validates the declarations on a throwaway harness with no stack.
-     */
-    private static final Path FLAGS_DIR = flagsDir();
 
     /** The file flagd's launchpad combines the ruleset into; see {@code launchpad/pkg/json.go}. */
     private static final String FLAG_FILE = "allFlags.json";
@@ -86,55 +71,59 @@ public class FileTest extends AbstractResolverTest {
         return 8015;
     }
 
-    /** {@inheritDoc} */
-    @Override
-    public Map<String, String> composeEnvironment() {
-        return Collections.singletonMap("FLAGS_DIR", FLAGS_DIR.toString());
-    }
-
     /** The endpoint is ignored: the ruleset arrives on the filesystem, not over a socket. */
     @Override
     protected FlagdOptions.FlagdOptionsBuilder flagSource(
             FlagdOptions.FlagdOptionsBuilder options, BackendEndpoint endpoint) {
-        return options.offlineFlagSourcePath(FLAGS_DIR.resolve(FLAG_FILE).toString())
+        return options.offlineFlagSourcePath(flagsDir().resolve(FLAG_FILE).toString())
                 .offlinePollIntervalMs(POLL_INTERVAL_MS);
     }
 
     /** A path rather than a closed port, which is what "unreachable" means to this resolver. */
     @Override
     protected FlagdOptions.FlagdOptionsBuilder missingFlagSource(FlagdOptions.FlagdOptionsBuilder options) {
-        return options.offlineFlagSourcePath(FLAGS_DIR.resolve("not-existing").toString())
+        return options.offlineFlagSourcePath(flagsDir().resolve("not-existing").toString())
                 .offlinePollIntervalMs(POLL_INTERVAL_MS);
     }
 
     /**
      * {@inheritDoc}
      *
-     * <p>{@link AbstractResolverTest#capabilities()} minus {@link Capability#STALE}. The provider can
-     * go stale here, but the only outage the control API can stage is stopping flagd's listeners, and
-     * a file already on disk survives that, so nothing would cause the stale event the scenario waits
-     * for.
+     * <p>The claims of {@link AbstractResolverTest#capabilities()} without {@link Capability#STALE}
+     * and {@link Capability#UNAVAILABLE_INIT}: this resolver reads a file and has no connection to
+     * lose or to fail to open, and Appendix F leaves both unclaimed for a provider without a backend.
      *
-     * <p>{@link Capability#CONFIGURATION_CHANGE} is declared: the control API rewrites the files in
+     * <p>{@link Capability#CONFIGURATION_CHANGE} is claimed: the control API rewrites the files in
      * the mounted volume, so the change reaches this provider through {@link #POLL_INTERVAL_MS}
      * rather than over a stream.
      */
     @Override
     public Set<Capability> capabilities() {
-        return Capability.declarableExcept(Capability.REINITIALIZATION, Capability.STALE);
+        return EnumSet.of(
+                Capability.LIFECYCLE,
+                Capability.EVENTS,
+                Capability.CONFIGURATION_CHANGE,
+                Capability.OBJECT,
+                Capability.VARIANTS,
+                Capability.DISABLED_FLAGS,
+                Capability.NUMERIC_COERCION,
+                Capability.STRING_TYPING,
+                Capability.FULLY_TYPED_VALUES,
+                Capability.TARGETING,
+                Capability.STANDARD_REASONS);
     }
 
     /**
      * {@inheritDoc}
      *
-     * <p>Reads the flag file a selector names, which the launchpad mirrors into {@link #FLAGS_DIR}, in
+     * <p>Reads the flag file a selector names, which the launchpad mirrors into {@link #flagsDir()}, in
      * place of {@code allFlags.json}; this resolver has no other use for a selector.
      */
     @Override
     protected FlagdOptions.FlagdOptionsBuilder adjust(FlagdOptions.FlagdOptionsBuilder builder) {
         String selector = builder.build().getSelector();
         if (selector != null && !selector.isEmpty()) {
-            builder.offlineFlagSourcePath(FLAGS_DIR
+            builder.offlineFlagSourcePath(flagsDir()
                     .resolve(Paths.get(selector).getFileName().toString())
                     .toString());
         }
@@ -160,15 +149,5 @@ public class FileTest extends AbstractResolverTest {
                 "Provider events chain ready -> stale -> error -> ready",
                 "Provider events chain ready -> stale -> ready",
                 "Flag set metadata change reports a flag that inherits the changed key"));
-    }
-
-    private static Path flagsDir() {
-        Path directory = Paths.get("tmp", "tck-file");
-        try {
-            FileUtils.deleteDirectory(directory.toFile());
-            return Files.createDirectories(directory).toAbsolutePath();
-        } catch (IOException e) {
-            throw new UncheckedIOException("Could not prepare the directory the testbed writes its flags to", e);
-        }
     }
 }

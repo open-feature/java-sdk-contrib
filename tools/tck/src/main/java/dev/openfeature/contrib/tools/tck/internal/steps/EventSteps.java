@@ -13,8 +13,10 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,6 +27,9 @@ import org.slf4j.LoggerFactory;
 public class EventSteps extends AbstractSteps {
 
     private static final Logger log = LoggerFactory.getLogger(EventSteps.class);
+
+    /** The kinds of event this scenario registered a handler for; one instance per scenario. */
+    private final Set<String> handled = new HashSet<>();
 
     public EventSteps(TckState state, ProviderTckHarness harness, BackendControl backend) {
         super(state, harness, backend);
@@ -41,6 +46,7 @@ public class EventSteps extends AbstractSteps {
             log.info("{} event observed", eventType);
             state.events.add(new ProviderEventRecord(eventType, details));
         });
+        handled.add(eventType);
     }
 
     /**
@@ -77,6 +83,9 @@ public class EventSteps extends AbstractSteps {
     /**
      * Awaits an event of one kind and asserts that no event of another kind was recorded before it.
      *
+     * <p>The forbidden kind needs a handler too: without one nothing of that kind could have been
+     * recorded, and the step would pass whatever the provider did.
+     *
      * <p>This is how a scenario says "and no error": as an <em>order</em>, not as a window. "No
      * error event fired" can only be answered for some stretch of time, and at any instant an event
      * that never fires and one that fires a moment later are the same observation -- so a step
@@ -90,6 +99,12 @@ public class EventSteps extends AbstractSteps {
     @Then("the {} event handler should have been executed with no {} event before it")
     public void theEventHandlerShouldHaveBeenExecutedWithNoneBefore(String eventType, String forbiddenType) {
         log.info("Awaiting {} event with no {} event before it", eventType, forbiddenType);
+        assertThat(handled)
+                .as(
+                        "no %1$s event handler is registered, so a %1$s event before the %2$s one would go "
+                                + "unnoticed; add 'And a %1$s event handler'",
+                        forbiddenType, eventType)
+                .contains(forbiddenType);
         awaitRecorded(eventType, harness().eventTimeout().toMillis());
 
         List<String> before = new ArrayList<>();

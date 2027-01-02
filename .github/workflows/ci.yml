@@ -9,6 +9,7 @@ on:
       - main
       # temporary, so stacked tck PRs get CI; remove once merged (open-feature/spec#417)
       - 'feat/provider-tck*'
+      - perf/tck-stack-pool
 
 jobs:
   # every provider's tck adoption (docker) via the root tck profile; tools/tck's own tests run in main

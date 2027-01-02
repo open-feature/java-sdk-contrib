@@ -8,13 +8,21 @@ import dev.openfeature.contrib.tools.tck.Capability;
 import dev.openfeature.contrib.tools.tck.ContainerizedProviderTckTest;
 import dev.openfeature.sdk.FeatureProvider;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.apache.commons.io.FileUtils;
 
 /**
  * Shared configuration for running the OpenFeature Provider TCK against the flagd provider.
@@ -39,6 +47,17 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
 
     /** gRPC deadline for a dead port; these scenarios assert that the failure is reported promptly. */
     private static final int UNAVAILABLE_DEADLINE_MS = 1000;
+
+    /**
+     * Holds every stack's flag directory. Under the module's gitignored {@code tmp/}, cleared once per
+     * JVM, so runs do not pile up.
+     */
+    private static final Path FLAGS_ROOT = emptied(Paths.get("tmp", "tck-flags"));
+
+    private static final AtomicInteger STACKS = new AtomicInteger();
+
+    /** This stack's flag directory; see {@link #flagsDir()}. */
+    private Path flagsDir;
 
     /** Per-scenario option changes recorded by the extension steps; see {@link FlagdTckHarness}. */
     private final List<Consumer<FlagdOptions.FlagdOptionsBuilder>> customizations = new CopyOnWriteArrayList<>();
@@ -65,6 +84,29 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
     @Override
     public File composeFile() {
         return new File("test-harness/docker-compose.yaml");
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Map<String, String> composeEnvironment() {
+        return Collections.singletonMap("FLAGS_DIR", flagsDir().toString());
+    }
+
+    /**
+     * The host directory the testbed's Compose file mounts at {@code /flags}, where its launchpad
+     * writes the flag file flagd watches.
+     *
+     * <p>One per harness instance, and so one per stack. Stacks that run side by side would otherwise
+     * serve each other's flag changes: the launchpad does not rewrite a file that already has the
+     * content it wants, so one stack's {@code /change} stays in force for the other.
+     *
+     * @return the absolute path, created on first use
+     */
+    protected synchronized Path flagsDir() {
+        if (flagsDir == null) {
+            flagsDir = created(FLAGS_ROOT.resolve("stack-" + STACKS.incrementAndGet()));
+        }
+        return flagsDir;
     }
 
     /** The testbed's compose file names the flagd service {@code flagd}. */
@@ -136,18 +178,30 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
     /**
      * {@inheritDoc}
      *
-     * <p>Everything declarable except {@link Capability#REINITIALIZATION}, which is a fact about the
-     * provider rather than a defect in it: {@code shutdown()} never clears {@code isInitialized}, so a
-     * later {@code initialize()} returns at its first check without rebuilding the resolver, the
-     * {@code shutdownNow()}'d channel or the terminated executors. A shut-down flagd provider is
-     * terminally shut down. {@link FileTest} narrows this further, for the reason it gives.
-     *
-     * <p>{@link Capability#declarableExcept} and not {@code EnumSet.complementOf}, whose complement
-     * would include reserved tags the suite refuses at startup.
+     * <p>Each claim is listed, so a capability added to the suite later is not claimed by accident.
+     * Two are missing. {@link Capability#REINITIALIZATION}: {@code shutdown()} never clears
+     * {@code isInitialized}, so a later {@code initialize()} returns without an error and rebuilds
+     * nothing, and the provider answers old or cached flags. Whether it should work again is open in
+     * <a href="https://github.com/open-feature/flagd/issues/2048">flagd#2048</a>.
+     * {@link Capability#LARGE_INTEGERS} cannot be expressed by the Java SDK. {@link FileTest} claims
+     * two fewer, for the reason it gives.
      */
     @Override
     public Set<Capability> capabilities() {
-        return Capability.declarableExcept(Capability.REINITIALIZATION);
+        return EnumSet.of(
+                Capability.LIFECYCLE,
+                Capability.EVENTS,
+                Capability.STALE,
+                Capability.CONFIGURATION_CHANGE,
+                Capability.UNAVAILABLE_INIT,
+                Capability.OBJECT,
+                Capability.VARIANTS,
+                Capability.DISABLED_FLAGS,
+                Capability.NUMERIC_COERCION,
+                Capability.STRING_TYPING,
+                Capability.FULLY_TYPED_VALUES,
+                Capability.TARGETING,
+                Capability.STANDARD_REASONS);
     }
 
     /**
@@ -164,6 +218,23 @@ abstract class AbstractResolverTest extends ContainerizedProviderTckTest impleme
     private FlagdOptions.FlagdOptionsBuilder customized(FlagdOptions.FlagdOptionsBuilder builder) {
         customizations.forEach(customization -> customization.accept(builder));
         return builder;
+    }
+
+    private static Path emptied(Path directory) {
+        try {
+            FileUtils.deleteDirectory(directory.toFile());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not clear the flag directories of an earlier run", e);
+        }
+        return directory;
+    }
+
+    private static Path created(Path directory) {
+        try {
+            return Files.createDirectories(directory).toAbsolutePath();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not prepare the directory the testbed writes its flags to", e);
+        }
     }
 
     private FlagdOptions.FlagdOptionsBuilder baseOptions() {
