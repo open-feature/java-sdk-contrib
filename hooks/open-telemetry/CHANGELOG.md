@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.2](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.hooks.otel-v3.3.1...dev.openfeature.contrib.hooks.otel-v3.3.2) (2027-01-02)
+
+
+### 🐛 Bug Fixes
+
+* stop otel warning logs ([#1956](https://github.com/open-feature/java-sdk-contrib/issues/1956)) ([9d733fc](https://github.com/open-feature/java-sdk-contrib/commit/9d733fcc7329da6749ec4f824fdc2abe252cd7a2))
+
 ## [3.3.1](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.hooks.otel-v3.3.0...dev.openfeature.contrib.hooks.otel-v3.3.1) (2025-07-09)
 
 
