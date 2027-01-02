@@ -50,8 +50,9 @@ final class InProcessBackendControl implements InProcessControl {
      */
     public InMemoryProvider createProvider() {
         changingVariant = changingBaseline.getDefaultVariant();
-        current = new InMemoryProvider(new HashMap<>(baseline));
-        return current;
+        InMemoryProvider provider = new InMemoryProvider(new HashMap<>(baseline));
+        current = provider;
+        return provider;
     }
 
     @Override
