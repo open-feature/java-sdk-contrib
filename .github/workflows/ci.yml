@@ -1,5 +1,8 @@
 name: CI
 on:
+  push:
+    branches:
+      - main
   pull_request:
     types:
       - opened
@@ -10,124 +13,90 @@ on:
       # temporary, so stacked tck PRs get CI; remove once merged (open-feature/spec#417)
       - 'feat/provider-tck*'
 
+permissions:
+  contents: read
+
+# checks are named "<module> / <job>"; the jobs a module has are in module.yml
 jobs:
-  # every provider's tck adoption (docker) via the root tck profile; tools/tck's own tests run in main
-  # apart from main, so a known conformance failure is not read as a regression there
-  # a provider sets tck.testFailureIgnore=true in its pom to keep this green
-  tck:
-    name: Provider TCK
+  # picks the modules to run; .github/scripts/ci_modules.py has the rules
+  discover:
+    name: Discover modules
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    outputs:
+      modules: ${{ steps.modules.outputs.modules }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          submodules: recursive
-          # maven runs pr code; keep the token out of .git/config
+          fetch-depth: 0 # the merge base with the base branch
           persist-credentials: false
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
-        with:
-          java-version: 21
-          distribution: 'temurin'
-          cache: maven
+      - name: Test the discovery script
+        run: python3 -B -m unittest discover --start-directory .github/scripts
 
-      - name: Cache local Maven repository
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: ~/.m2/repository
-          key: ${{ runner.os }}21-maven-${{ hashFiles('**/pom.xml') }}
-          restore-keys: |
-            ${{ runner.os }}21-maven-
+      - name: Discover modules
+        id: modules
+        shell: bash # pipefail: a failing script must fail the step
+        run: python3 -B .github/scripts/ci_modules.py | tee --append "$GITHUB_OUTPUT"
 
-      - name: Run every provider's TCK adoption
-        # the profile only runs providers/*/tck classes, so the whole reactor is safe here
-        # !codequality: a module's own default-active codequality profile (flagd's runs vmlens
-        # *CTest suites) is not switched off by a profile in the root pom; main enforces it anyway
-        run: mvn --batch-mode --activate-profiles 'tck,!codequality' clean verify
-
-  main:
+  module:
+    name: ${{ matrix.module.name }}
+    needs: discover
+    if: needs.discover.outputs.modules != '[]'
     strategy:
-        matrix:
-          os: [ubuntu-latest]
-          build:
-              # latest LTS; the only leg running unit tests and code quality checks
-              # deploy profile is included to catch javadoc/SBOM/source-jar issues at PR time
-              # note this is the publish PROFILE, not PHASE
-              - java: 25
-                package: jdk
-                profile: codequality,deploy
-              # e2e only, on the oldest supported and on JREs (no javac), as in many production images
-              - java: 11
-                package: jdk
-                profile: java11
-                e2eOnly: true
-              - java: 25
-                package: jre
-                profile: ''
-                e2eOnly: true
-              - java: 11
-                package: jre
-                profile: java11
-                e2eOnly: true
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.discover.outputs.modules) }}
+    uses: ./.github/workflows/module.yml
+    with:
+      dir: ${{ matrix.module.dir }}
+      needs: ${{ matrix.module.needs }}
+      tck: ${{ matrix.module.tck }}
+      tck-blocking: ${{ matrix.module.tck-blocking }}
 
-    name: ${{ matrix.build.package == 'jre' && 'JRE' || 'JDK' }} ${{ matrix.build.java }}${{ matrix.build.e2eOnly && ' (e2e)' || '' }}
-    runs-on: ${{ matrix.os}}
+  # everything compiles on the oldest supported JDK and on 21, which the release job publishes with
+  all:
+    name: all / build (JDK ${{ matrix.java }})
+    needs: discover
+    if: needs.discover.outputs.modules != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [11, 21]
     steps:
       - name: Checkout Repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: recursive
+          persist-credentials: false
 
-      # installed first so the JDK below stays the default JAVA_HOME for maven
-      - name: Set up JRE ${{ matrix.build.java }}
-        if: matrix.build.package == 'jre'
-        id: jre
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
-          java-version: ${{ matrix.build.java }}
-          java-package: jre
+          java-version: ${{ matrix.java }}
           distribution: 'temurin'
 
-      - name: Verify JRE has no javac
-        if: matrix.build.package == 'jre'
-        run: |
-          if "${{ steps.jre.outputs.path }}/bin/java" --list-modules | grep -q '^jdk.compiler@'; then
-            echo "JRE contains jdk.compiler; tests would not cover the no-javac case" && exit 1
-          fi
-
-      - name: Set up JDK ${{ matrix.build.java }}
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
-        with:
-          java-version: ${{ matrix.build.java }}
-          distribution: 'temurin'
-          cache: maven
-
-      - name: Cache local Maven repository
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      # saved on main by maven-cache.yml; with changed poms the latest one, and the rest is downloaded
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}${{ matrix.build.java }}-maven-${{ hashFiles('**/pom.xml') }}
-          restore-keys: |
-            ${{ runner.os }}${{ matrix.build.java }}-maven-
+          key: ci-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ci-maven-
 
-      - name: Maven Verify
-        # Run Maven build with e2e and specific profile, using parallel threads (if some provider decides to use a different toolchain version, this might break)
-        # jre legs build with the JDK but fork tests onto the JRE
-        env:
-          JVM_ARG: ${{ matrix.build.package == 'jre' && format('-Djvm={0}/bin/java', steps.jre.outputs.path) || '' }}
-          PROFILES: ${{ matrix.build.e2eOnly && format('e2e,e2e-only,{0},!codequality,!deploy', matrix.build.profile) || format('e2e,{0}', matrix.build.profile) }}
-        run: mvn -T 2C --batch-mode --activate-profiles "$PROFILES" $JVM_ARG clean verify
+      - name: Build every module, without tests
+        run: mvn -T 2C --batch-mode --activate-profiles 'java11,!codequality,!deploy' -DskipTests clean verify
 
   ci-gate:
     name: CI Gate
     if: always()
-    needs: [tck, main]
+    needs: [discover, module, all]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: open-feature/.github/actions/ci-gate@ce08d12fe76df42671d9fe1c4ef973c6f9ca71ec # main
         with:
           needs-json: ${{ toJSON(needs) }}
+          # jobs with nothing to run are skipped; discover must always succeed
+          allowed-skips: module,all

@@ -379,10 +379,9 @@ The root pom's `tck` profile runs only the `tck` package, so `-am` adds no other
 the default build and from `-Pe2e`, and its `tck` profile runs only that package. This module
 excludes just `**/e2e/*.java`, which the `e2e` profile clears.
 
-**CI runs them in a job of their own**, `Provider TCK` in `ci.yml`, on every pull request. It sits
-apart from the `main` matrix so a conformance failure cannot be read as a regression there. Set
-`tck.testFailureIgnore` to `true` in this module's pom, or pass `-Dtck.testFailureIgnore=true`, to
-report failures without failing the build.
+**CI runs them in a check of their own**, `flagd / tck`, apart from `flagd / build` and the
+`flagd / e2e` checks. It blocks the pull request, because this module has a
+[`.tck-blocking` file](../../tools/tck/README.md#in-this-repositorys-ci).
 
 On `flagd-testbed` v3.11.0, 65 scenarios and 2 skipped in each gRPC mode, and **all 63 pass in both**.
 Any failure is a regression.

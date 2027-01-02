@@ -30,7 +30,7 @@
         <tck.version>[0.1.0,)</tck.version>
         <!--
             Fail the root pom's `tck` profile on a failing scenario (the root default). Set true
-            to report the known failures without failing the build.
+            to report the known failures without failing a local build; CI overrides it.
         -->
         <tck.testFailureIgnore>false</tck.testFailureIgnore>
     </properties>
@@ -269,7 +269,7 @@
                 <!--
                     Run the legacy flagd e2e suites (Run*Test, over the test-harness submodule).
                     The Provider TCK suites stay out: the root pom excludes them outside its `tck`
-                    profile, which ci.yml's `tck` job runs on its own.
+                    profile, which CI's `tck` job (module.yml) runs on its own.
                 -->
                 <testExclusions/>
             </properties>
