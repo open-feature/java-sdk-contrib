@@ -212,6 +212,11 @@
       "bump-patch-for-minor-pre-major": true,
       "versioning": "default",
       "extra-files": [
+        {
+          "type": "xml",
+          "path": "/providers/ofrep/pom.xml",
+          "xpath": "//*[local-name()='project']/*[local-name()='properties']/*[local-name()='tck.version']"
+        },
         "pom.xml",
         "README.md"
       ]

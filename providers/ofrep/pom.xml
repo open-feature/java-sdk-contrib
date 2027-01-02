@@ -5,7 +5,7 @@
     <parent>
         <groupId>dev.openfeature.contrib</groupId>
         <artifactId>parent</artifactId>
-        <version>1.0.0</version>
+        <version>[1.0,2.0)</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -16,6 +16,18 @@
     <name>ofrep</name>
     <description>OFREP Provider</description>
     <url>https://openfeature.dev</url>
+
+    <properties>
+        <!--
+            Exactly the reactor's tools/tck version, so a build resolves the module in this checkout
+            and never a later release from Central. release-please bumps it with tools/tck (see the
+            xml extra-file in release-please-config.json).
+        -->
+        <tck.version>0.1.1</tck.version>
+        <testcontainers.version>2.0.4</testcontainers.version>
+        <!-- set true to report conformance failures without failing the tck build -->
+        <tck.testFailureIgnore>false</tck.testFailureIgnore>
+    </properties>
 
     <developers>
 		<developer>
@@ -81,5 +93,52 @@
             <version>4.12.1</version>
             <scope>test</scope>
         </dependency>
+
+        <!-- OpenFeature Provider TCK -->
+        <dependency>
+            <groupId>dev.openfeature.contrib.tools</groupId>
+            <artifactId>tck</artifactId>
+            <version>${tck.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- the TCK declares Testcontainers optional, so a containerised adopter brings its own -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.7.0</version>
+                <executions>
+                    <execution>
+                        <id>update-test-harness-submodule</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <!-- run: git submodule update \-\-init test-harness: the TCK suite runs its
+                                 compose file -->
+                            <executable>git</executable>
+                            <arguments>
+                                <argument>submodule</argument>
+                                <argument>update</argument>
+                                <argument>--init</argument>
+                                <argument>test-harness</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
 </project>
