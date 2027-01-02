@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.tools.tck-v0.1.1...dev.openfeature.contrib.tools.tck-v0.1.2) (2027-01-02)
+
+
+### 🐛 Bug Fixes
+
+* **tck:** return a local provider from createProvider ([#2012](https://github.com/open-feature/java-sdk-contrib/issues/2012)) ([05bbe6d](https://github.com/open-feature/java-sdk-contrib/commit/05bbe6d2a8e0910ecf73e219934297445cfb7c92))
+
 ## [0.1.1](https://github.com/open-feature/java-sdk-contrib/compare/dev.openfeature.contrib.tools.tck-v0.1.0...dev.openfeature.contrib.tools.tck-v0.1.1) (2026-12-05)
 
 
